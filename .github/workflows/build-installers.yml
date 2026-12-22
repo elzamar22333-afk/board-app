@@ -1,0 +1,82 @@
+name: Build Installers (Windows EXE & Android APK)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install desktop dependencies
+        working-directory: desktop_app
+        run: npm install --no-audit --no-fund
+      - name: Build Windows installer
+        working-directory: desktop_app
+        run: npm run build:win
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pure-Lecture-Board-Windows-Setup
+          path: desktop_app/dist/*.exe
+          if-no-files-found: error
+
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Install mobile dependencies
+        working-directory: mobile_app
+        run: npm install --no-audit --no-fund
+      - name: Generate Capacitor Android project
+        working-directory: mobile_app
+        shell: bash
+        run: |
+          rm -rf android
+          npx cap add android
+          mkdir -p android/app/src/main/java/com/lectureboard/pure
+          cp android-overrides/com/lectureboard/pure/MainActivity.java android/app/src/main/java/com/lectureboard/pure/MainActivity.java
+          npx cap sync android
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path('android/app/src/main/AndroidManifest.xml')
+          s = p.read_text()
+          permission = '<uses-permission android:name="android.permission.INTERNET" />'
+          if permission not in s:
+              s = s.replace('<application', permission + '\n    <application', 1)
+          if 'android:usesCleartextTraffic=' in s:
+              s = re.sub(r'android:usesCleartextTraffic="[^"]*"', 'android:usesCleartextTraffic="true"', s, count=1)
+          else:
+              s = re.sub(r'<application\b', '<application android:usesCleartextTraffic="true"', s, count=1)
+          p.write_text(s)
+          PY
+      - name: Build Android APK
+        working-directory: mobile_app/android
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Pure-Lecture-Board-Android-APK
+          path: mobile_app/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
