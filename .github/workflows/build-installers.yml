@@ -12,6 +12,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Restore original board source
+        shell: python
+        run: |
+          import base64, gzip
+          from pathlib import Path
+          src = Path("mobile_app/www/board.html.gz.b64").read_bytes()
+          Path("mobile_app/www/board.html").write_bytes(gzip.decompress(base64.b64decode(src)))
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -34,6 +41,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Restore original board source
+        run: |
+          python3 - <<'PY'
+          import base64, gzip
+          from pathlib import Path
+          src = Path('www/board.html.gz.b64').read_bytes()
+          Path('www/board.html').write_bytes(gzip.decompress(base64.b64decode(src)))
+          PY
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -64,11 +79,11 @@ jobs:
           s = p.read_text()
           permission = '<uses-permission android:name="android.permission.INTERNET" />'
           if permission not in s:
-              s = s.replace('<application', permission + '\n    <application', 1)
+              s = s.replace('<application', permission + '\\n    <application', 1)
           if 'android:usesCleartextTraffic=' in s:
               s = re.sub(r'android:usesCleartextTraffic="[^"]*"', 'android:usesCleartextTraffic="true"', s, count=1)
           else:
-              s = re.sub(r'<application\b', '<application android:usesCleartextTraffic="true"', s, count=1)
+              s = re.sub(r'<application\\b', '<application android:usesCleartextTraffic="true"', s, count=1)
           p.write_text(s)
           PY
       - name: Build Android APK
