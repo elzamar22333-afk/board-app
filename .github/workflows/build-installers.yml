@@ -73,6 +73,8 @@ jobs:
           from pathlib import Path
           src = Path('mobile_app/www/board.html.gz.b64').read_bytes()
           Path('mobile_app/www/board.html').write_bytes(gzip.decompress(base64.b64decode(src)))
+          # Capacitor requires index.html as the web entry point.
+          Path('mobile_app/www/index.html').write_bytes(Path('mobile_app/www/board.html').read_bytes())
           PY
       - name: Setup Node.js
         uses: actions/setup-node@v4
