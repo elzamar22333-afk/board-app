@@ -3,6 +3,8 @@ name: Build Installers (Windows EXE & Android APK)
 on:
   workflow_dispatch:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
 
@@ -64,10 +66,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Install Android SDK packages
-        run: yes | sdkmanager --licenses
-      - name: Install Android platform and build tools
-        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-34
+            build-tools;34.0.0
       - name: Install mobile dependencies
         working-directory: mobile_app
         run: npm install --no-audit --no-fund
