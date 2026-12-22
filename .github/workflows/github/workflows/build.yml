@@ -1,0 +1,27 @@
+
+name: Build Applications
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  inspect:
+    name: Inspect Project
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Inspect files
+        run: |
+          echo "Project structure"
+          find . -maxdepth 4 -type f | sort | head -300
+
+      - name: Check project files
+        run: |
+          test -f package.json && cat package.json || true
+          test -f README.md && cat README.md || true
