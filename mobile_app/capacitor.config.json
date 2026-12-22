@@ -1,0 +1,8 @@
+{
+  "appId": "com.lectureboard.pure",
+  "appName": "Pure Lecture Board",
+  "webDir": "www",
+  "server": {
+    "cleartext": true
+  }
+}
