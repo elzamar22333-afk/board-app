@@ -37,6 +37,23 @@ jobs:
       - name: Build Windows installer
         working-directory: desktop_app
         run: npm run build:win
+      - name: Smoke-test NSIS installer on Windows runner
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem "desktop_app/dist/*.exe" | Select-Object -First 1
+          if (-not $installer) { throw "NSIS installer was not generated." }
+          $installDir = Join-Path $env:RUNNER_TEMP "PureLectureBoardSmokeTest"
+          $process = Start-Process -FilePath $installer.FullName -ArgumentList @("/S", "/D=$installDir") -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "NSIS silent installation failed with exit code $($process.ExitCode)." }
+          $required = @(
+            "$installDir/Pure Lecture Board.exe",
+            "$installDir/resources/server/index.js",
+            "$installDir/resources/mobile_app/www/board.html"
+          )
+          foreach ($path in $required) {
+            if (-not (Test-Path $path)) { throw "Installed package is incomplete: $path" }
+          }
+          Write-Host "NSIS installation and packaged resources verified."
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
