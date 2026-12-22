@@ -12,6 +12,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            mobile_app
+            desktop_app
+            server
+          sparse-checkout-cone-mode: true
       - name: Restore original board source
         shell: python
         run: |
@@ -58,8 +64,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: yes | sdkmanager --licenses
+      - name: Install Android platform and build tools
+        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
       - name: Install mobile dependencies
         working-directory: mobile_app
         run: npm install --no-audit --no-fund
