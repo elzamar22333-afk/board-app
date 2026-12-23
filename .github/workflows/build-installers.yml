@@ -26,11 +26,15 @@ jobs:
         run: |
           import base64, gzip
           from pathlib import Path
-          src = Path("mobile_app/www/board.html.gz.b64").read_bytes()
-          Path("mobile_app/www/board.html").write_bytes(gzip.decompress(base64.b64decode(src)))
           p = Path("mobile_app/www/board.html")
+          # Prefer the maintained, editable source. Restore the compressed baseline only
+          # for legacy branches that do not yet contain board.html.
+          if not p.exists():
+              src = Path("mobile_app/www/board.html.gz.b64").read_bytes()
+              p.write_bytes(gzip.decompress(base64.b64decode(src)))
           html = p.read_text(encoding="utf-8")
-          html = html.replace("</body>", '<script src="pdf-tools.js"></script>\n</body>')
+          if 'src="pdf-tools.js"' not in html:
+              html = html.replace("</body>", '<script src="pdf-tools.js"></script>\n</body>')
           p.write_text(html, encoding="utf-8")
       - name: Upload unpacked board source for feature work
         uses: actions/upload-artifact@v4
@@ -89,11 +93,15 @@ jobs:
           python3 - <<'PY'
           import base64, gzip
           from pathlib import Path
-          src = Path('mobile_app/www/board.html.gz.b64').read_bytes()
-          Path('mobile_app/www/board.html').write_bytes(gzip.decompress(base64.b64decode(src)))
           p = Path('mobile_app/www/board.html')
+          # Prefer the maintained, editable source; restore the compressed baseline
+          # only when building an older checkout without board.html.
+          if not p.exists():
+              src = Path('mobile_app/www/board.html.gz.b64').read_bytes()
+              p.write_bytes(gzip.decompress(base64.b64decode(src)))
           html = p.read_text(encoding='utf-8')
-          html = html.replace('</body>', '<script src="pdf-tools.js"></script>\n</body>')
+          if 'src="pdf-tools.js"' not in html:
+              html = html.replace('</body>', '<script src="pdf-tools.js"></script>\n</body>')
           p.write_text(html, encoding='utf-8')
           # Capacitor requires index.html as the web entry point.
           Path('mobile_app/www/index.html').write_bytes(Path('mobile_app/www/board.html').read_bytes())
