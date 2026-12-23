@@ -977,6 +977,11 @@
               targetCtx.moveTo(x-nx*7,y-ny*7);
               targetCtx.lineTo(x+nx*7,y+ny*7);
               targetCtx.stroke();
+              targetCtx.font = '12px system-ui, sans-serif';
+              targetCtx.textAlign = 'center';
+              targetCtx.textBaseline = 'middle';
+              const value = d.axis === 'x' ? (k-4) : (4-k);
+              if (value !== 0) targetCtx.fillText(String(value), x+nx*15, y+ny*15);
             }
           } else if (d.type === 'arrow') {
             const a=d.a,b=d.b, angle=Math.atan2(b.y-a.y,b.x-a.x), size=13;
@@ -1222,11 +1227,22 @@
         }
         if (maxDeviation < Math.max(5, direct * 0.025)) return [first, last];
         // Recognize a simple hand-drawn arrow made as one continuous stroke.
-        const poly = simplifyPolygon(points, Math.max(5, direct * 0.018));
-        if (poly.length >= 3 && poly.length <= 5) {
-          const tip = poly[poly.length - 2];
-          const endPoint = poly[poly.length - 1];
-          if (dist(tip, endPoint) > 8 && dist(poly[poly.length - 3], tip) > 8) return poly;
+        const poly = simplifyPolygon(points, Math.max(4, direct * 0.014));
+        if (poly.length >= 3 && poly.length <= 7) {
+          const near=(a,b)=>dist(a,b)>7;
+          const isHead=(tip,armA,armB)=>{
+            if(!near(tip,armA)||!near(tip,armB)) return false;
+            const u={x:armA.x-tip.x,y:armA.y-tip.y}, v={x:armB.x-tip.x,y:armB.y-tip.y};
+            const cosine=(u.x*v.x+u.y*v.y)/(Math.hypot(u.x,u.y)*Math.hypot(v.x,v.y)||1);
+            return cosine>-0.35 && cosine<0.88 &&
+              Math.abs((u.x*v.y-u.y*v.x))>Math.hypot(u.x,u.y)*Math.hypot(v.x,v.y)*0.12;
+          };
+          // One-headed arrow: shaft followed by a two-arm head.
+          if(poly.length>=3 && isHead(poly[poly.length-2],poly[poly.length-3],poly[poly.length-1])) return poly;
+          // Double-headed arrow: two clear heads joined by a long central shaft.
+          if(poly.length>=5 && isHead(poly[1],poly[0],poly[2]) &&
+             isHead(poly[poly.length-2],poly[poly.length-3],poly[poly.length-1]) &&
+             dist(poly[2],poly[poly.length-3])>direct*0.28) return poly;
         }
       }
       if (!closed) {
@@ -1462,11 +1478,11 @@
           ];
           vertical.stroke.axisLabels=[{text:'y',x:yEnd.x+2,y:yEnd.y-22}];
           horizontal.stroke.axisDecorations=[
-            {type:'ticks',a:h.a,b:h.b},
+            {type:'ticks',axis:'x',a:h.a,b:h.b},
             {type:'arrow',a:h.a,b:xEnd}
           ];
           vertical.stroke.axisDecorations=[
-            {type:'ticks',a:v.a,b:v.b},
+            {type:'ticks',axis:'y',a:v.a,b:v.b},
             {type:'arrow',a:v.a,b:yEnd}
           ];
           horizontal.stroke.axisLabelColor=vertical.stroke.axisLabelColor='#0f172a';
