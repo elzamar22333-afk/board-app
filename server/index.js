@@ -4,6 +4,9 @@ const path = require('path');
 const os = require('os');
 const WebSocket = require('ws');
 const dgram = require('dgram');
+const crypto = require('crypto');
+const QRCode = require('qrcode');
+const PAIR_TOKEN = crypto.randomBytes(18).toString('hex');
 
 const PORT = Number(process.env.PORT || 3000);
 const DISCOVERY_PORT = 3001;
@@ -20,6 +23,15 @@ let snippets = [];
 
 const server = http.createServer((req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
+  if (urlPath === '/api/pair') {
+    const ip = getLocalIPs()[0] || '127.0.0.1';
+    const address = `http://${ip}:${PORT}/`;
+    const pairUrl = `${address}?token=${PAIR_TOKEN}`;
+    QRCode.toDataURL(pairUrl, { errorCorrectionLevel: 'M', margin: 2, width: 360 })
+      .then(qr => { res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ qr, address, pairUrl })); })
+      .catch(() => { res.writeHead(500); res.end('QR generation failed'); });
+    return;
+  }
   if (urlPath.startsWith('/vendor/')) {
     const vendorRoot = path.join(path.dirname(BOARD_FILE), 'vendor');
     const asset = path.resolve(path.dirname(BOARD_FILE), urlPath.replace(/^\//, ''));
@@ -47,6 +59,8 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocket.Server({ server, perMessageDeflate: false, clientTracking: true });
 wss.on('connection', (ws, request) => {
+  const suppliedToken = new URL(request.url || '/', 'http://localhost').searchParams.get('token');
+  if (suppliedToken && suppliedToken !== PAIR_TOKEN) { ws.close(1008, 'Invalid pairing token'); return; }
   console.log('WebSocket client connected:', request.socket.remoteAddress, request.url || '/');
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
