@@ -72,21 +72,30 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js')
     }
   });
-  win.on('restore', () => {
-    if (win && !win.isDestroyed()) setTimeout(() => {
-      if (win && !win.isDestroyed()) win.setFullScreen(true);
-    }, 180);
-  });
   win.loadURL(`http://127.0.0.1:${PORT}/?role=view`);
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') return;
+    if (input.key === 'F11') {
+      event.preventDefault();
+      if (win && !win.isDestroyed()) win.setFullScreen(!win.isFullScreen());
+    } else if (input.key === 'Escape' && win && !win.isDestroyed() && win.isFullScreen()) {
+      event.preventDefault();
+      win.setFullScreen(false);
+    }
+  });
 }
+
+ipcMain.handle('plb-window-toggle-fullscreen', () => {
+  if (!win || win.isDestroyed()) return false;
+  const next = !win.isFullScreen();
+  win.setFullScreen(next);
+  return next;
+});
 
 ipcMain.on('plb-window-minimize', () => {
   if (!win || win.isDestroyed()) return;
-  // Leave exclusive fullscreen before minimizing; restore returns to fullscreen.
   win.setFullScreen(false);
-  setTimeout(() => {
-    if (win && !win.isDestroyed()) win.minimize();
-  }, 80);
+  win.minimize();
 });
 
 app.whenReady().then(async () => {
