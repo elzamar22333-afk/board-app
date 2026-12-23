@@ -150,6 +150,21 @@
     #pairing-close { border: 0; border-radius: 999px; padding: 10px 20px; background: #0f172a; color: white; font-size: 14px; }
     body.role-view.pairing-hidden #pairing-panel { display: none; }
 
+    #laser-settings {
+      position: fixed; inset: 0; z-index: 500; display: none; align-items: center; justify-content: center;
+      padding: 18px; background: rgba(15,23,42,.48); direction: rtl;
+    }
+    #laser-settings.open { display: flex; }
+    #laser-settings-card {
+      width: min(92vw, 360px); background: #fff; color: #0f172a; border-radius: 18px;
+      padding: 18px; box-shadow: 0 18px 50px #0004; display: grid; gap: 12px;
+    }
+    #laser-settings-card label { display: grid; gap: 5px; font-size: 13px; }
+    #laser-settings-card input, #laser-settings-card select {
+      width: 100%; min-height: 36px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 5px 8px;
+    }
+    #laser-settings-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    #laser-settings-actions button { border: 0; border-radius: 9px; padding: 8px 15px; background: #0f172a; color: #fff; }
     #conn-badge {
       position: fixed;
       bottom: 10px;
@@ -193,6 +208,20 @@
     <button class="float-btn" id="redo-btn" title="تقدم">↷</button>
   </div>
 
+  <section id="laser-settings" aria-label="إعدادات قلم الفسفور">
+    <div id="laser-settings-card">
+      <strong>إعدادات قلم الفسفور</strong>
+      <label>حجم الخط <input id="laser-width" type="range" min="2" max="36" step="1" /></label>
+      <label>اللون <input id="laser-color" type="color" /></label>
+      <label>التأثير
+        <select id="laser-effect">
+          <option value="glow">توهج</option><option value="soft">ناعم</option><option value="solid">خط واضح</option>
+        </select>
+      </label>
+      <label>زمن الاختفاء (ثانية) <input id="laser-duration" type="number" min="0.5" max="30" step="0.5" /></label>
+      <div id="laser-settings-actions"><button id="laser-settings-close" type="button">حفظ</button></div>
+    </div>
+  </section>
   <canvas id="board-canvas"></canvas>
   <div id="conn-badge">غير متصل</div>
   <section id="pairing-panel" aria-label="ربط الهاتف">
@@ -268,7 +297,36 @@
     let currentPageIndex = 0;
     const liveStrokes = new Map();
     let laserStrokes = [];
-    const LASER_DURATION_MS = 2200;
+    let laserSettings = { width: 18, color: '#facc15', effect: 'glow', duration: 2.2 };
+    const laserSettingsPanel = document.getElementById('laser-settings');
+    const laserWidthInput = document.getElementById('laser-width');
+    const laserColorInput = document.getElementById('laser-color');
+    const laserEffectInput = document.getElementById('laser-effect');
+    const laserDurationInput = document.getElementById('laser-duration');
+    const laserSettingsClose = document.getElementById('laser-settings-close');
+    try {
+      const saved = JSON.parse(localStorage.getItem('plb-laser-settings') || 'null');
+      if (saved && typeof saved === 'object') laserSettings = { ...laserSettings, ...saved };
+    } catch (_) {}
+    function showLaserSettings() {
+      laserWidthInput.value = laserSettings.width;
+      laserColorInput.value = laserSettings.color;
+      laserEffectInput.value = laserSettings.effect;
+      laserDurationInput.value = laserSettings.duration;
+      laserSettingsPanel.classList.add('open');
+    }
+    function saveLaserSettings() {
+      laserSettings = {
+        width: Math.max(2, Math.min(36, Number(laserWidthInput.value) || 18)),
+        color: /^#[0-9a-f]{6}$/i.test(laserColorInput.value) ? laserColorInput.value : '#facc15',
+        effect: ['glow','soft','solid'].includes(laserEffectInput.value) ? laserEffectInput.value : 'glow',
+        duration: Math.max(0.5, Math.min(30, Number(laserDurationInput.value) || 2.2))
+      };
+      try { localStorage.setItem('plb-laser-settings', JSON.stringify(laserSettings)); } catch (_) {}
+      laserSettingsPanel.classList.remove('open');
+    }
+    laserSettingsClose.addEventListener('click', saveLaserSettings);
+    laserSettingsPanel.addEventListener('click', e => { if (e.target === laserSettingsPanel) saveLaserSettings(); });
     let currentStroke = null;
     let pendingDeltaPoints = [];
     let lastDeltaEmit = 0;
@@ -366,6 +424,12 @@
       penMenu.classList.remove('open');
       penType = penType === 'laser' ? lastPen : 'laser';
       syncPenUI();
+    });
+    let laserButtonTapTimer = null;
+    laserBtn.addEventListener('dblclick', e => {
+      e.preventDefault(); e.stopPropagation();
+      clearTimeout(laserButtonTapTimer); laserButtonTapTimer = null;
+      showLaserSettings();
     });
 
     undoBtn.addEventListener('click', (e) => {
@@ -704,20 +768,26 @@
 
       if (tool === 'laser') {
         const alpha = alphaOverride !== null ? alphaOverride : 1;
-        targetCtx.strokeStyle = `rgba(250, 204, 21, ${0.88 * alpha})`;
-        if (allowLiveGlow) {
-          targetCtx.shadowColor = `rgba(250, 204, 21, ${0.95 * alpha})`;
+        const color = st.color || laserSettings.color;
+        targetCtx.strokeStyle = color;
+        if (allowLiveGlow && (st.effect || laserSettings.effect) === 'glow') {
+          targetCtx.shadowColor = color;
           targetCtx.shadowBlur = 14;
+        } else if (allowLiveGlow && (st.effect || laserSettings.effect) === 'soft') {
+          targetCtx.shadowColor = color;
+          targetCtx.shadowBlur = 6;
         }
+        targetCtx.globalAlpha = 0.9 * alpha;
         targetCtx.lineWidth = st.width;
         tracePathOn(targetCtx, st.points);
         targetCtx.stroke();
-
-        targetCtx.shadowBlur = 0;
-        targetCtx.strokeStyle = `rgba(254, 240, 138, ${0.98 * alpha})`;
-        targetCtx.lineWidth = Math.max(2, st.width * 0.44);
-        tracePathOn(targetCtx, st.points);
-        targetCtx.stroke();
+        if ((st.effect || laserSettings.effect) !== 'solid') {
+          targetCtx.shadowBlur = 0;
+          targetCtx.globalAlpha = 0.48 * alpha;
+          targetCtx.lineWidth = Math.max(2, st.width * 0.42);
+          tracePathOn(targetCtx, st.points);
+          targetCtx.stroke();
+        }
       } else if (tool === 'pencil') {
         targetCtx.strokeStyle = '#334155';
         targetCtx.globalAlpha = 0.72;
@@ -807,7 +877,7 @@
       if (laserRafId) return;
       function tick() {
         const now = performance.now();
-        laserStrokes = laserStrokes.filter((s) => now - s.createdAt < LASER_DURATION_MS);
+        laserStrokes = laserStrokes.filter((s) => now - s.createdAt < (s.duration || laserSettings.duration) * 1000);
         renderNow();
         if (laserStrokes.length > 0) {
           laserRafId = requestAnimationFrame(tick);
@@ -846,7 +916,8 @@
       const now = performance.now();
       laserStrokes.forEach((s) => {
         const elapsed = now - s.createdAt;
-        const progress = elapsed / LASER_DURATION_MS;
+        const durationMs = (s.duration || laserSettings.duration) * 1000;
+        const progress = elapsed / durationMs;
         const alpha = progress < 0.55 ? 1 : Math.max(0, 1 - (progress - 0.55) / 0.45);
         drawStrokeOn(ctx, s, alpha, true);
       });
@@ -867,7 +938,7 @@
       const comp = getZoomCompensation();
       if (penType === 'pencil') return Math.max(1.5, p * 4.5 * comp);
       if (penType === 'marker') return Math.max(3.5, p * 7.5 * comp);
-      if (penType === 'laser') return Math.max(7, p * 18 * comp);
+      if (penType === 'laser') return laserSettings.width;
       return Math.max(1.3, p * 3.4 * comp);
     }
 
@@ -915,7 +986,9 @@
       currentStroke = {
         tool: penType,
         width: getStrokeWidth(e.pressure),
-        points: [startPt]
+        ...(penType === 'laser' ? { color: laserSettings.color, effect: laserSettings.effect, duration: laserSettings.duration } : {}),
+        points: [startPt],
+        rawPoints: [startPt]
       };
       pendingDeltaPoints = [startPt];
       lastDeltaEmit = performance.now();
@@ -946,7 +1019,8 @@
       const prev = currentStroke.points[currentStroke.points.length - 1];
       if (prev && Math.hypot(pt.x - prev.x, pt.y - prev.y) < 1.1) return;
 
-      currentStroke.points.push(pt);
+      currentStroke.rawPoints.push(pt);
+      currentStroke.points = currentStroke.rawPoints.slice();
       pendingDeltaPoints.push(pt);
 
       const now = performance.now();
@@ -972,10 +1046,11 @@
       currentStroke.points = simplifyPoints(currentStroke.points, 1.5);
 
       if (currentStroke.tool === 'laser') {
-        laserStrokes.push({ ...currentStroke, createdAt: performance.now() });
+        laserStrokes.push({ ...currentStroke, rawPoints: undefined, createdAt: performance.now() });
         sendSync({ type: 'stroke', strokeId, stroke: currentStroke });
         ensureLaserAnim();
       } else {
+        delete currentStroke.rawPoints;
         getStrokes().push(currentStroke);
         redoStacks[currentPageIndex] = [];
         updateUndoRedoUI();
