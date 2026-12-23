@@ -165,7 +165,15 @@ jobs:
               s = re.sub(r'android:usesCleartextTraffic="[^"]*"', 'android:usesCleartextTraffic="true"', s, count=1)
           else:
               s = re.sub(r'<application\\b', '<application android:usesCleartextTraffic="true"', s, count=1)
+          camera_permission = '<uses-permission android:name="android.permission.CAMERA" />'
+          if camera_permission not in s:
+              s = s.replace(permission, permission + '\\n    ' + camera_permission, 1)
           p.write_text(s)
+          gradle = Path('android/app/build.gradle')
+          gs = gradle.read_text()
+          if 'zxing-android-embedded' not in gs:
+              gs = re.sub(r'dependencies\\s*\\{', "dependencies {\\n    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'", gs, count=1)
+              gradle.write_text(gs)
           PY
       - name: Build Android APK
         working-directory: mobile_app/android
