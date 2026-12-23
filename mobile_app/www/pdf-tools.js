@@ -39,10 +39,10 @@
   function wsUrl(){
     if(discoveredHost){
       let h=String(discoveredHost).trim()
-        .replace(/^wss?:\\/\\//i,'')
-        .replace(/^https?:\\/\\//i,'')
-        .replace(/\\/$/,'');
-      if(!/:\\d+$/.test(h)) h += ':3000';
+        .replace(/^wss?:\/\//i,'')
+        .replace(/^https?:\/\//i,'')
+        .replace(/\/$/,'');
+      if(!/:\d+$/.test(h)) h += ':3000';
       return 'ws://' + h;
     }
     if(location.protocol==='http:'||location.protocol==='https:') return (location.protocol==='https:'?'wss://':'ws://')+location.host;
