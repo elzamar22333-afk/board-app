@@ -1202,7 +1202,14 @@
       return null;
     }
 
+    function isShapeRecognitionTool(tool) {
+      return ['pencil','ballpoint','fountain','marker','chalk','charcoal'].includes(tool || 'pencil');
+    }
+
     function recognizeShape(raw) {
+      // Smart correction is intentionally limited to permanent drawing tools.
+      // Laser, eraser, and utility tools must always preserve their native behavior.
+      if (!isShapeRecognitionTool(currentStroke && currentStroke.tool)) return null;
       if (!raw || raw.length < 8) return null;
       const points = simplifyPoints(raw, 2.5);
       if (points.length < 3) return null;
@@ -1400,15 +1407,17 @@
         sendSync({ type: 'stroke_point', strokeId, stroke: { ...currentStroke, rawPoints: undefined } });
       }
       clearTimeout(shapeIdleTimer);
-      shapeIdleTimer = setTimeout(() => {
-        if (!currentStroke || currentStroke.rawPoints.length < 8) return;
+      if (isShapeRecognitionTool(currentStroke.tool)) {
+        shapeIdleTimer = setTimeout(() => {
+        if (!currentStroke || !isShapeRecognitionTool(currentStroke.tool) || currentStroke.rawPoints.length < 8) return;
         const corrected = recognizeShape(currentStroke.rawPoints);
         if (!corrected) return;
         currentStroke.points = corrected;
         shapePreviewSent = true;
         sendSync({ type: 'stroke_point', strokeId, stroke: { ...currentStroke, rawPoints: undefined } });
         scheduleRender();
-      }, 420);
+        }, 420);
+      }
       pendingDeltaPoints.push(pt);
 
       const now = performance.now();
@@ -1470,6 +1479,14 @@
           const cross=segmentIntersection(horizontal.line,vertical.line);
           if (!cross) continue;
           const h=horizontal.line, v=vertical.line;
+          // Reject accidental crossings: coordinate axes should be a deliberate,
+          // near-perpendicular pair with comparable visible extent.
+          const ratio=Math.min(h.length,v.length)/Math.max(h.length,v.length);
+          const dot=Math.abs((h.b.x-h.a.x)*(v.b.x-v.a.x)+(h.b.y-h.a.y)*(v.b.y-v.a.y))/(h.length*v.length);
+          if (ratio<0.48 || dot>0.22) continue;
+          const hx=Math.abs(cross.x-h.a.x)/Math.max(1,Math.abs(h.b.x-h.a.x));
+          const vy=Math.abs(cross.y-v.a.y)/Math.max(1,Math.abs(v.b.y-v.a.y));
+          if (hx<0.16 || hx>0.84 || vy<0.16 || vy>0.84) continue;
           const xEnd=h.a.x>h.b.x?h.a:h.b;
           const yEnd=v.a.y<v.b.y?v.a:v.b;
           horizontal.stroke.axisLabels=[
