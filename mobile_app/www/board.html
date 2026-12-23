@@ -904,6 +904,17 @@
         tracePathOn(targetCtx, st.points);
         targetCtx.stroke();
       }
+      if (Array.isArray(st.axisLabels) && st.axisLabels.length) {
+        targetCtx.save();
+        targetCtx.setLineDash([]);
+        targetCtx.globalAlpha = 1;
+        targetCtx.fillStyle = st.axisLabelColor || '#0f172a';
+        targetCtx.font = '600 25px system-ui, sans-serif';
+        targetCtx.textAlign = 'center';
+        targetCtx.textBaseline = 'middle';
+        st.axisLabels.forEach(label => targetCtx.fillText(label.text, label.x, label.y));
+        targetCtx.restore();
+      }
       targetCtx.restore();
     }
 
@@ -1164,6 +1175,64 @@
       scheduleRender();
     });
 
+    function getStraightSegment(stroke) {
+      if (!stroke || !Array.isArray(stroke.points) || stroke.points.length < 2) return null;
+      if (!['pencil','ballpoint','fountain','marker','chalk','charcoal'].includes(stroke.tool || 'pencil')) return null;
+      const pts = stroke.points;
+      const a = pts[0], b = pts[pts.length - 1];
+      const length = dist(a, b);
+      if (length < 90) return null;
+      let maxDeviation = 0;
+      for (const p of pts) {
+        const d = Math.abs((b.y-a.y)*p.x - (b.x-a.x)*p.y + b.x*a.y - b.y*a.x) / (length || 1);
+        maxDeviation = Math.max(maxDeviation, d);
+      }
+      if (maxDeviation > Math.max(10, length * 0.075)) return null;
+      const dx = Math.abs(b.x-a.x), dy = Math.abs(b.y-a.y);
+      const horizontal = dy / length < 0.20;
+      const vertical = dx / length < 0.20;
+      if (!horizontal && !vertical) return null;
+      return { a, b, length, orientation: horizontal ? 'x' : 'y' };
+    }
+
+    function segmentIntersection(one, two) {
+      const x1=one.a.x, y1=one.a.y, x2=one.b.x, y2=one.b.y;
+      const x3=two.a.x, y3=two.a.y, x4=two.b.x, y4=two.b.y;
+      const den=(x1-x2)*(y3-y4)-(y1-y2)*(x3-x4);
+      if (Math.abs(den)<1e-6) return null;
+      const t=((x1-x3)*(y3-y4)-(y1-y3)*(x3-x4))/den;
+      const u=-((x1-x2)*(y1-y3)-(y1-y2)*(x1-x3))/den;
+      if (t<0.08 || t>0.92 || u<0.08 || u>0.92) return null;
+      return {x:x1+t*(x2-x1),y:y1+t*(y2-y1)};
+    }
+
+    function recognizeCoordinateAxes(strokes) {
+      if (!Array.isArray(strokes) || strokes.length < 2) return false;
+      const candidates = strokes.slice(-8).map(st => ({stroke:st, line:getStraightSegment(st)}))
+        .filter(item => item.line && !item.stroke.axisLabels);
+      if (candidates.length < 2) return false;
+      for (let i=candidates.length-1;i>=0;i--) {
+        for (let j=i-1;j>=0;j--) {
+          const horizontal=candidates[i].line.orientation==='x'?candidates[i]:candidates[j];
+          const vertical=candidates[i].line.orientation==='y'?candidates[i]:candidates[j];
+          if (horizontal.line.orientation!=='x' || vertical.line.orientation!=='y') continue;
+          const cross=segmentIntersection(horizontal.line,vertical.line);
+          if (!cross) continue;
+          const h=horizontal.line, v=vertical.line;
+          const xEnd=h.a.x>h.b.x?h.a:h.b;
+          const yEnd=v.a.y<v.b.y?v.a:v.b;
+          horizontal.stroke.axisLabels=[
+            {text:'x',x:xEnd.x+17,y:xEnd.y+2},
+            {text:'O',x:cross.x-17,y:cross.y+19}
+          ];
+          vertical.stroke.axisLabels=[{text:'y',x:yEnd.x+2,y:yEnd.y-18}];
+          horizontal.stroke.axisLabelColor=vertical.stroke.axisLabelColor='#0f172a';
+          return true;
+        }
+      }
+      return false;
+    }
+
     function finishPointer(e) {
       clearTimeout(shapeIdleTimer);
       activePointers.delete(e.pointerId);
@@ -1180,9 +1249,14 @@
         delete currentStroke.rawPoints;
         getStrokes().push(currentStroke);
         redoStacks[currentPageIndex] = [];
+        const axesRecognized = currentStroke.tool !== 'laser' && recognizeCoordinateAxes(getStrokes());
         updateUndoRedoUI();
         bakeStrokeToCache(currentStroke);
-        sendSync({ type: 'stroke', strokeId, stroke: currentStroke });
+        if (axesRecognized) {
+          sendSync({ type: 'sync', strokes: getStrokes() });
+        } else {
+          sendSync({ type: 'stroke', strokeId, stroke: currentStroke });
+        }
       }
       currentStroke = null;
       pendingDeltaPoints = [];
