@@ -632,6 +632,7 @@
       initializedCam = true;
     }
 
+    let viewScrollY = 0;
     function getLaptopTransform() {
       let minX = 0, minY = 0, maxX = WORLD_W, maxY = WORLD_H;
       let hasPoints = false;
@@ -652,11 +653,13 @@
       minX -= pad; minY -= pad; maxX += pad; maxY += pad;
       const worldW = Math.max(480, maxX - minX);
       const worldH = Math.max(320, maxY - minY);
-      const s = Math.min(viewW / worldW, viewH / worldH);
+      const s = Math.min(viewW / worldW, 1);
+      const contentHeight = worldH * s;
+      viewScrollY = Math.max(0, Math.min(viewScrollY, Math.max(0, contentHeight - viewH)));
       return {
         scale: s,
         x: (viewW - worldW * s) / 2 - minX * s,
-        y: (viewH - worldH * s) / 2 - minY * s
+        y: (viewH - Math.min(viewH, contentHeight)) / 2 - minY * s - viewScrollY
       };
     }
 
@@ -1009,8 +1012,12 @@
       if (variance < 0.17 && Math.abs(dx-dy)/Math.max(dx,dy) < 0.28) {
         return Array.from({length:65},(_,i)=>({x:cx+radius*Math.cos(i*Math.PI*2/64),y:cy+radius*Math.sin(i*Math.PI*2/64)}));
       }
-      const openForPolygon = points.slice();
-      openForPolygon[openForPolygon.length - 1] = first;
+      let farthestIndex = 1, farthestDistance = 0;
+      for (let i = 1; i < points.length; i++) {
+        const d = dist(first, points[i]);
+        if (d > farthestDistance) { farthestDistance = d; farthestIndex = i; }
+      }
+      const openForPolygon = points.slice(farthestIndex).concat(points.slice(0, farthestIndex + 1));
       const corners = simplifyPolygon(openForPolygon, Math.max(5, Math.min(dx,dy)*0.08));
       if (corners.length === 3 || (corners.length === 4 && dist(corners[0],corners[3]) < 24)) {
         const vertices = corners.length === 4 ? corners.slice(0,3) : corners;
@@ -1142,6 +1149,13 @@
     canvas.addEventListener('pointercancel', finishPointer);
 
     canvas.addEventListener('wheel', (e) => {
+      if (role === 'view') {
+        e.preventDefault();
+        viewScrollY += e.deltaY;
+        getLaptopTransform();
+        scheduleRender();
+        return;
+      }
       if (role !== 'draw') return;
       e.preventDefault();
       const cp = getCanvasPoint(e);
