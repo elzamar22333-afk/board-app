@@ -1,6 +1,11 @@
 package com.lectureboard.pure;
 
 import android.os.Bundle;
+import android.content.Intent;
+import android.net.Uri;
+import android.webkit.JavascriptInterface;
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
 import android.os.Handler;
 import android.os.Looper;
 import android.webkit.WebSettings;
@@ -26,8 +31,43 @@ public class MainActivity extends BridgeActivity {
             s.setJavaScriptEnabled(true);
             s.setDomStorageEnabled(true);
             boardWebView.setLayerType(WebView.LAYER_TYPE_HARDWARE, null);
+            boardWebView.addJavascriptInterface(new NativeBridge(), "PLBNative");
             startLanDiscovery();
         }
+    }
+
+
+    private final class NativeBridge {
+        @JavascriptInterface
+        public void scanQr() {
+            runOnUiThread(() -> new IntentIntegrator(MainActivity.this)
+                    .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+                    .setPrompt("وجّه الكاميرا إلى رمز QR الظاهر على الكمبيوتر")
+                    .setBeepEnabled(false)
+                    .setOrientationLocked(false)
+                    .initiateScan());
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        IntentResult result = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
+        if (result != null) {
+            if (result.getContents() != null) {
+                try {
+                    Uri uri = Uri.parse(result.getContents());
+                    String host = uri.getHost();
+                    int port = uri.getPort() > 0 ? uri.getPort() : 3000;
+                    String token = uri.getQueryParameter("token");
+                    if (host != null && token != null && token.matches("[a-fA-F0-9]{36}")) {
+                        String js = "window.__PLB_PAIR_QR && window.__PLB_PAIR_QR('" + host + ":" + port + "','" + token + "')";
+                        if (boardWebView != null) boardWebView.post(() -> boardWebView.evaluateJavascript(js, null));
+                    }
+                } catch (Exception ignored) { }
+            }
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
     }
 
     private void startLanDiscovery() {
