@@ -80,6 +80,10 @@
     }
 
     .dropdown-menu {
+      max-height: calc(100vh - 80px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
       display: none;
       position: absolute;
       top: 44px;
@@ -837,9 +841,9 @@
       targetCtx.lineTo(last.x, last.y);
     }
 
-    function drawCalligraphyOn(targetCtx, points, baseWidth) {
+    function drawCalligraphyOn(targetCtx, points, baseWidth, color = '#0f172a') {
       if (!points || points.length < 2) return;
-      targetCtx.strokeStyle = '#0f172a';
+      targetCtx.strokeStyle = color;
       for (let i = 1; i < points.length; i++) {
         const p0 = points[i - 1];
         const p1 = points[i];
@@ -937,7 +941,7 @@
         tracePathOn(targetCtx, st.points);
         targetCtx.stroke();
       } else if (tool === 'calligraphy') {
-        drawCalligraphyOn(targetCtx, st.points, st.width);
+        drawCalligraphyOn(targetCtx, st.points, st.width, st.color || '#0f172a');
       } else if (tool === 'dashed') {
         targetCtx.strokeStyle = st.color || '#0f172a';
         targetCtx.setLineDash([14, 10]);
