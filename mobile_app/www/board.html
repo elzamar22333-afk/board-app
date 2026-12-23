@@ -1322,6 +1322,33 @@
       if (corners.length > 1 && dist(corners[0],corners[corners.length-1])<10) corners.pop();
       if (corners.length < 3 || corners.length > 8) return null;
 
+      // Confidence gate for closed polygons: reject tiny edges, almost-straight
+      // "corners", and strokes that do not actually follow the proposed outline.
+      const polygonEdges = corners.map((p,i) => {
+        const q=corners[(i+1)%corners.length];
+        return {a:p,b:q,length:dist(p,q)};
+      });
+      const perimeter=polygonEdges.reduce((sum,e)=>sum+e.length,0);
+      if (polygonEdges.some(e=>e.length<Math.max(12,perimeter*0.035))) return null;
+      for(let i=0;i<corners.length;i++) {
+        const prev=polygonEdges[(i+corners.length-1)%corners.length];
+        const next=polygonEdges[i];
+        const cosine=((prev.a.x-prev.b.x)*(next.b.x-next.a.x)+(prev.a.y-prev.b.y)*(next.b.y-next.a.y))/
+          (prev.length*next.length||1);
+        const angle=Math.acos(Math.max(-1,Math.min(1,cosine)));
+        if(angle<0.30 || angle>2.84) return null;
+      }
+      const distanceToSegment=(p,a,b)=>{
+        const vx=b.x-a.x, vy=b.y-a.y;
+        const t=Math.max(0,Math.min(1,((p.x-a.x)*vx+(p.y-a.y)*vy)/(vx*vx+vy*vy||1)));
+        return dist(p,{x:a.x+t*vx,y:a.y+t*vy});
+      };
+      const outlineErrors=points.map(p=>Math.min(...polygonEdges.map(e=>distanceToSegment(p,e.a,e.b))));
+      const outlineRms=Math.sqrt(outlineErrors.reduce((sum,v)=>sum+v*v,0)/outlineErrors.length);
+      const outlineMax=Math.max(...outlineErrors);
+      if(outlineRms>Math.max(5,Math.min(dx,dy)*0.055) ||
+         outlineMax>Math.max(13,Math.min(dx,dy)*0.14)) return null;
+
       if (corners.length === 4) {
         const edges = corners.map((p,i) => {
           const q=corners[(i+1)%4];
