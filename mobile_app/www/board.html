@@ -464,6 +464,18 @@
 
     document.addEventListener('click', () => penMenu.classList.remove('open'));
 
+    function sendViewport() {
+      if (role !== 'draw' || !cam.scale) return;
+      sendSync({
+        type: 'viewport',
+        viewport: {
+          scale: cam.scale,
+          centerX: (viewW / 2 - cam.x) / cam.scale,
+          centerY: (viewH / 2 - cam.y) / cam.scale
+        }
+      });
+    }
+
     function sendSync(payload) {
       if (wsConnected && ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify(payload));
@@ -480,6 +492,12 @@
         currentPageIndex = Math.min(Math.max(0, msg.pageIndex || 0), pages.length - 1);
         liveStrokes.clear();
         cacheDirty = true;
+      } else if (msg.type === 'viewport' && role === 'view' && msg.viewport) {
+        const v = msg.viewport;
+        if (Number.isFinite(v.scale) && v.scale > 0 &&
+            Number.isFinite(v.centerX) && Number.isFinite(v.centerY)) {
+          sharedViewport = { scale: v.scale, centerX: v.centerX, centerY: v.centerY };
+        }
       } else if (msg.type === 'sync') {
         setStrokes(Array.isArray(msg.strokes) ? msg.strokes : []);
         liveStrokes.clear();
@@ -541,6 +559,7 @@
         ws = new WebSocket(wsUrl);
         ws.onopen = () => {
           wsConnected = true;
+          if (role === 'draw') sendViewport();
           connBadge.textContent = 'متصل بالكمبيوتر';
           connBadge.style.background = 'rgba(22,163,74,0.85)';
         };
@@ -637,7 +656,18 @@
     }
 
     let viewScrollY = 0;
+    let sharedViewport = null;
     function getLaptopTransform() {
+      // Mirror the writer's world-space center and scale so grid cells and ink
+      // have the same screen size on the presentation display.
+      if (sharedViewport && Number.isFinite(sharedViewport.scale) && sharedViewport.scale > 0) {
+        const scale = Math.min(7, Math.max(0.1, sharedViewport.scale));
+        return {
+          scale,
+          x: viewW / 2 - sharedViewport.centerX * scale,
+          y: viewH / 2 - sharedViewport.centerY * scale - viewScrollY
+        };
+      }
       let minX = 0, minY = 0, maxX = WORLD_W, maxY = WORLD_H;
       let hasPoints = false;
       for (const page of pages) for (const stroke of page || []) {
@@ -682,6 +712,7 @@
       canvas.height = Math.round(viewH * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!initializedCam) fitMobileToScreen();
+      if (role === 'draw') sendViewport();
       scheduleRender();
     }
 
@@ -1172,6 +1203,7 @@
       cam.x = cp.x - (cp.x - cam.x) * ratio;
       cam.y = cp.y - (cp.y - cam.y) * ratio;
       cam.scale = newScale;
+      sendViewport();
       scheduleRender();
     }, { passive: false });
 
