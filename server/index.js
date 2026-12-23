@@ -42,22 +42,34 @@ function loadBoardState() {
   }
 }
 
+function persistNow() {
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = null;
+  const snapshot = JSON.stringify({ version: 1, pages, pageIndex, snippets, viewport: latestViewport });
+  const tempFile = STATE_FILE + '.tmp';
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(tempFile, snapshot, 'utf8');
+    fs.renameSync(tempFile, STATE_FILE);
+  } catch (error) {
+    console.error('Could not save board state:', error.message);
+    try { if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile); } catch (_) {}
+  }
+}
+
 function schedulePersist() {
   if (persistTimer) clearTimeout(persistTimer);
-  persistTimer = setTimeout(() => {
-    persistTimer = null;
-    const snapshot = JSON.stringify({ version: 1, pages, pageIndex, snippets, viewport: latestViewport });
-    const tempFile = STATE_FILE + '.tmp';
-    try {
-      fs.mkdirSync(DATA_DIR, { recursive: true });
-      fs.writeFileSync(tempFile, snapshot, 'utf8');
-      fs.renameSync(tempFile, STATE_FILE);
-    } catch (error) {
-      console.error('Could not save board state:', error.message);
-      try { if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile); } catch (_) {}
-    }
-  }, 180);
+  persistTimer = setTimeout(persistNow, 180);
 }
+
+function shutdownServer() {
+  persistNow();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 1500).unref();
+}
+
+process.on('SIGTERM', shutdownServer);
+process.on('SIGINT', shutdownServer);
 
 loadBoardState();
 
