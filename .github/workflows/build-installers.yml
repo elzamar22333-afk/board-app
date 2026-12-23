@@ -30,7 +30,7 @@ jobs:
           Path("mobile_app/www/board.html").write_bytes(gzip.decompress(base64.b64decode(src)))
           p = Path("mobile_app/www/board.html")
           html = p.read_text(encoding="utf-8")
-          html = html.replace("</body>", '<script src="pdf-tools.js"></script>\\n</body>')
+          html = html.replace("</body>", '<script src="pdf-tools.js"></script>\n</body>')
           p.write_text(html, encoding="utf-8")
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -87,7 +87,7 @@ jobs:
           Path('mobile_app/www/board.html').write_bytes(gzip.decompress(base64.b64decode(src)))
           p = Path('mobile_app/www/board.html')
           html = p.read_text(encoding='utf-8')
-          html = html.replace('</body>', '<script src="pdf-tools.js"></script>\\n</body>')
+          html = html.replace('</body>', '<script src="pdf-tools.js"></script>\n</body>')
           p.write_text(html, encoding='utf-8')
           # Capacitor requires index.html as the web entry point.
           Path('mobile_app/www/index.html').write_bytes(Path('mobile_app/www/board.html').read_bytes())
