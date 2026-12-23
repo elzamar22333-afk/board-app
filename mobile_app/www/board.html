@@ -1323,16 +1323,40 @@
       if (corners.length < 3 || corners.length > 8) return null;
 
       if (corners.length === 4) {
-        const angles = corners.map((p,i)=>{
-          const prev=corners[(i+corners.length-1)%corners.length], next=corners[(i+1)%corners.length];
-          const a={x:prev.x-p.x,y:prev.y-p.y}, b={x:next.x-p.x,y:next.y-p.y};
-          return Math.abs((a.x*b.x+a.y*b.y)/(Math.hypot(a.x,a.y)*Math.hypot(b.x,b.y)||1));
+        const edges = corners.map((p,i) => {
+          const q=corners[(i+1)%4];
+          return {x:q.x-p.x,y:q.y-p.y};
         });
-        if (angles.every(v=>v<0.22)) {
-          const left=Math.min(...corners.map(p=>p.x)), right=Math.max(...corners.map(p=>p.x));
-          const top=Math.min(...corners.map(p=>p.y)), bottom=Math.max(...corners.map(p=>p.y));
-          const snapped=[{x:left,y:top},{x:right,y:top},{x:right,y:bottom},{x:left,y:bottom}];
-          return snapped.concat([snapped[0]]);
+        const lengths=edges.map(v=>Math.hypot(v.x,v.y));
+        const angles=corners.map((p,i)=>{
+          const prev=edges[(i+3)%4], next=edges[i];
+          return Math.abs((prev.x*next.x+prev.y*next.y)/(lengths[(i+3)%4]*lengths[i]||1));
+        });
+        const parallelError=(a,b)=>Math.abs((a.x*b.y-a.y*b.x)/(Math.hypot(a.x,a.y)*Math.hypot(b.x,b.y)||1));
+        if (angles.every(v=>v<0.22) &&
+            parallelError(edges[0],edges[2])<0.18 &&
+            parallelError(edges[1],edges[3])<0.18) {
+          // Fit an oriented rectangle instead of forcing every rectangle to be axis-aligned.
+          const center=corners.reduce((c,p)=>({x:c.x+p.x/4,y:c.y+p.y/4}),{x:0,y:0});
+          let ux={x:edges[0].x-edges[2].x,y:edges[0].y-edges[2].y};
+          let ul=Math.hypot(ux.x,ux.y)||1;
+          ux={x:ux.x/ul,y:ux.y/ul};
+          let vy={x:edges[1].x-edges[3].x,y:edges[1].y-edges[3].y};
+          const projection=vy.x*ux.x+vy.y*ux.y;
+          vy={x:vy.x-projection*ux.x,y:vy.y-projection*ux.y};
+          let vl=Math.hypot(vy.x,vy.y);
+          if(vl<1e-6) { vy={x:-ux.y,y:ux.x}; vl=1; }
+          vy={x:vy.x/vl,y:vy.y/vl};
+          if(vy.x*edges[1].x+vy.y*edges[1].y<0) vy={x:-vy.x,y:-vy.y};
+          const halfW=(lengths[0]+lengths[2])/4;
+          const halfH=(lengths[1]+lengths[3])/4;
+          const fitted=[
+            {x:center.x-ux.x*halfW-vy.x*halfH,y:center.y-ux.y*halfW-vy.y*halfH},
+            {x:center.x+ux.x*halfW-vy.x*halfH,y:center.y+ux.y*halfW-vy.y*halfH},
+            {x:center.x+ux.x*halfW+vy.x*halfH,y:center.y+ux.y*halfW+vy.y*halfH},
+            {x:center.x-ux.x*halfW+vy.x*halfH,y:center.y-ux.y*halfW+vy.y*halfH}
+          ];
+          return fitted.concat([fitted[0]]);
         }
       }
       return corners.concat([corners[0]]);
