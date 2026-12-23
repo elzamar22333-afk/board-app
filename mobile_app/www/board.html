@@ -903,12 +903,13 @@
         targetCtx.stroke();
       } else if (tool === 'neon') {
         // Baked multi-pass glow for static strokes; live glow only on active stroke
-        targetCtx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+        targetCtx.strokeStyle = st.color || '#06b6d4';
+        targetCtx.globalAlpha = 0.28;
         targetCtx.lineWidth = st.width * 3.2;
         tracePathOn(targetCtx, st.points);
         targetCtx.stroke();
 
-        targetCtx.strokeStyle = '#06b6d4';
+        targetCtx.strokeStyle = st.color || '#06b6d4';
         if (allowLiveGlow) {
           targetCtx.shadowColor = '#38bdf8';
           targetCtx.shadowBlur = 12;
@@ -918,19 +919,19 @@
         targetCtx.stroke();
 
         targetCtx.shadowBlur = 0;
-        targetCtx.strokeStyle = '#e0f2fe';
+        targetCtx.strokeStyle = '#ffffff';
         targetCtx.lineWidth = Math.max(1.5, st.width * 0.42);
         tracePathOn(targetCtx, st.points);
         targetCtx.stroke();
       } else if (tool === 'chalk') {
-        targetCtx.strokeStyle = '#475569';
+        targetCtx.strokeStyle = st.color || '#475569';
         targetCtx.globalAlpha = 0.48;
         targetCtx.setLineDash([4, 3]);
         targetCtx.lineWidth = st.width * 1.7;
         tracePathOn(targetCtx, st.points);
         targetCtx.stroke();
       } else if (tool === 'charcoal') {
-        targetCtx.strokeStyle = '#111827';
+        targetCtx.strokeStyle = st.color || '#111827';
         targetCtx.globalAlpha = 0.85;
         targetCtx.lineWidth = st.width * 2.1;
         tracePathOn(targetCtx, st.points);
@@ -938,13 +939,13 @@
       } else if (tool === 'calligraphy') {
         drawCalligraphyOn(targetCtx, st.points, st.width);
       } else if (tool === 'dashed') {
-        targetCtx.strokeStyle = '#0f172a';
+        targetCtx.strokeStyle = st.color || '#0f172a';
         targetCtx.setLineDash([14, 10]);
         targetCtx.lineWidth = st.width;
         tracePathOn(targetCtx, st.points);
         targetCtx.stroke();
       } else if (tool === 'dotted') {
-        targetCtx.strokeStyle = '#0f172a';
+        targetCtx.strokeStyle = st.color || '#0f172a';
         targetCtx.setLineDash([2, 11]);
         targetCtx.lineWidth = st.width * 1.3;
         tracePathOn(targetCtx, st.points);
