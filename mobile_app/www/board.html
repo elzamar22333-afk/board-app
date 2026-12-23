@@ -170,7 +170,6 @@
     <div class="dropdown">
       <button class="float-btn active" id="pens-btn">
         <span id="pens-label">✏ رصاص</span>
-        <span>▾</span>
       </button>
       <div class="dropdown-menu" id="pen-menu">
         <button class="pen-option active" data-pen="pencil">✏ رصاص</button>
@@ -317,8 +316,25 @@
       penOptions.forEach((opt) => opt.classList.toggle('active', !isLaser && opt.dataset.pen === penType));
     }
 
+    let penButtonClickTimer = null;
     pensBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      // A single press quickly restores the original/default pencil.
+      // A double press on the same control opens the pen list.
+      clearTimeout(penButtonClickTimer);
+      penButtonClickTimer = setTimeout(() => {
+        penType = 'pencil';
+        lastPen = 'pencil';
+        penMenu.classList.remove('open');
+        syncPenUI();
+        penButtonClickTimer = null;
+      }, 260);
+    });
+    pensBtn.addEventListener('dblclick', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      clearTimeout(penButtonClickTimer);
+      penButtonClickTimer = null;
       penMenu.classList.toggle('open');
     });
 
