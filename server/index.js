@@ -16,21 +16,30 @@ const BOARD_FILE = candidatePaths.find((p) => fs.existsSync(p)) || candidatePath
 
 let pages = [[]];
 let pageIndex = 0;
+let snippets = [];
 
 const server = http.createServer((req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
+  if (urlPath.startsWith('/vendor/')) {
+    const vendorRoot = path.join(path.dirname(BOARD_FILE), 'vendor');
+    const asset = path.resolve(path.dirname(BOARD_FILE), urlPath.replace(/^\//, ''));
+    if (!asset.startsWith(vendorRoot + path.sep)) { res.writeHead(403); res.end('Forbidden'); return; }
+    const ext = path.extname(asset).toLowerCase();
+    const types = { '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm' };
+    fs.readFile(asset, (err, content) => {
+      if (err) { res.writeHead(404); res.end('Not found'); return; }
+      res.writeHead(200, { 'Content-Type': types[ext] || 'application/octet-stream', 'Cache-Control': 'public, max-age=86400' });
+      res.end(content);
+    });
+    return;
+  }
   if (urlPath === '/api/info') {
-    const body = JSON.stringify({ ok: true, port: PORT, ips: getLocalIPs() });
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(body);
+    res.end(JSON.stringify({ ok: true, port: PORT, ips: getLocalIPs() }));
     return;
   }
   fs.readFile(BOARD_FILE, (err, content) => {
-    if (err) {
-      res.writeHead(500);
-      res.end('Error loading board.html');
-      return;
-    }
+    if (err) { res.writeHead(500); res.end('Error loading board.html'); return; }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     res.end(content);
   });
@@ -38,7 +47,7 @@ const server = http.createServer((req, res) => {
 
 const wss = new WebSocket.Server({ server });
 wss.on('connection', (ws) => {
-  ws.send(JSON.stringify({ type: 'init', pages, pageIndex }));
+  ws.send(JSON.stringify({ type: 'init', pages, pageIndex, snippets }));
   ws.on('message', (raw) => {
     try {
       const msg = JSON.parse(raw.toString());
@@ -57,6 +66,18 @@ wss.on('connection', (ws) => {
         pages = Array.isArray(msg.pages) && msg.pages.length ? msg.pages : [[]];
         pageIndex = Math.min(Math.max(0, msg.pageIndex || 0), pages.length - 1);
         broadcast({ type: 'sync_pages', pages, pageIndex }, ws);
+      } else if (msg.type === 'snippet_update') {
+        if (msg.snippet && msg.snippet.id) {
+          const i = snippets.findIndex(x => x.id === msg.snippet.id);
+          if (i >= 0) snippets[i] = msg.snippet; else snippets.push(msg.snippet);
+        }
+        broadcast(msg, ws);
+      } else if (msg.type === 'snippet_delete') {
+        snippets = snippets.filter(x => x.id !== msg.id);
+        broadcast(msg, ws);
+      } else if (msg.type === 'snippets_sync') {
+        snippets = Array.isArray(msg.snippets) ? msg.snippets : [];
+        broadcast(msg, ws);
       } else if (msg.type === 'clear') {
         pages[pageIndex] = [];
         broadcast(msg, ws);
@@ -71,45 +92,30 @@ function broadcast(data, excludeWs = null) {
     if (client.readyState === WebSocket.OPEN && client !== excludeWs) client.send(payload);
   });
 }
-
 function getLocalIPs() {
-  const nets = os.networkInterfaces();
-  const ips = [];
-  for (const name of Object.keys(nets)) {
-    for (const net of nets[name]) {
-      if (net.family === 'IPv4' && !net.internal) ips.push(net.address);
-    }
-  }
+  const nets = os.networkInterfaces(), ips = [];
+  for (const entries of Object.values(nets)) for (const net of entries || [])
+    if (net.family === 'IPv4' && !net.internal) ips.push(net.address);
   return ips.length ? ips : ['localhost'];
 }
-
-// UDP discovery: Android clients find this computer on the same Wi-Fi network.
 const discovery = dgram.createSocket({ type: 'udp4', reuseAddr: true });
 discovery.on('message', (message, remote) => {
   if (message.toString().trim() !== DISCOVERY_TOKEN) return;
-  const localIp = getLocalIPForPeer(remote.address) || getLocalIPs()[0] || '127.0.0.1';
-  const reply = Buffer.from(`PLB_SERVER:${localIp}:${PORT}`);
-  discovery.send(reply, remote.port, remote.address);
+  const ip = getLocalIPForPeer(remote.address) || getLocalIPs()[0] || '127.0.0.1';
+  discovery.send(Buffer.from(`PLB_SERVER:${ip}:${PORT}`), remote.port, remote.address);
 });
-discovery.on('error', (err) => console.error('LAN discovery error:', err.message));
+discovery.on('error', err => console.error('LAN discovery error:', err.message));
 discovery.bind(DISCOVERY_PORT, '0.0.0.0', () => {
   try { discovery.setBroadcast(true); } catch (_) {}
   console.log('Pure Lecture Board discovery listening on UDP', DISCOVERY_PORT);
 });
-
 function getLocalIPForPeer(peerIp) {
   const peer = peerIp.split('.').map(Number);
-  for (const entries of Object.values(os.networkInterfaces())) {
-    for (const net of entries || []) {
-      if (net.family !== 'IPv4' || net.internal) continue;
-      const local = net.address.split('.').map(Number);
-      const mask = net.netmask.split('.').map(Number);
-      if (local.every((v, i) => (v & mask[i]) === (peer[i] & mask[i]))) return net.address;
-    }
+  for (const entries of Object.values(os.networkInterfaces())) for (const net of entries || []) {
+    if (net.family !== 'IPv4' || net.internal) continue;
+    const local = net.address.split('.').map(Number), mask = net.netmask.split('.').map(Number);
+    if (local.every((v, i) => (v & mask[i]) === (peer[i] & mask[i]))) return net.address;
   }
   return null;
 }
-
-server.listen(PORT, '0.0.0.0', () => {
-  console.log('Pure Lecture Board v6 server running on port', PORT, getLocalIPs());
-});
+server.listen(PORT, '0.0.0.0', () => console.log('Pure Lecture Board server running on', PORT, getLocalIPs()));
