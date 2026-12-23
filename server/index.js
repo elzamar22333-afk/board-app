@@ -45,8 +45,12 @@ const server = http.createServer((req, res) => {
   });
 });
 
-const wss = new WebSocket.Server({ server });
-wss.on('connection', (ws) => {
+const wss = new WebSocket.Server({ server, perMessageDeflate: false, clientTracking: true });
+wss.on('connection', (ws, request) => {
+  console.log('WebSocket client connected:', request.socket.remoteAddress, request.url || '/');
+  ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; });
+  ws.on('error', (err) => console.error('WebSocket client error:', err.message));
   ws.send(JSON.stringify({ type: 'init', pages, pageIndex, snippets }));
   ws.on('message', (raw) => {
     try {
@@ -85,6 +89,20 @@ wss.on('connection', (ws) => {
     } catch (_) {}
   });
 });
+
+const heartbeat = setInterval(() => {
+  wss.clients.forEach((client) => {
+    if (client.isAlive === false) return client.terminate();
+    client.isAlive = false;
+    if (client.readyState === WebSocket.OPEN) client.ping();
+  });
+}, 25000);
+wss.on('close', () => clearInterval(heartbeat));
+
+server.on('upgrade', (request) => {
+  console.log('WebSocket upgrade request:', request.url || '/', request.headers.host || '');
+});
+server.on('clientError', (err) => console.error('HTTP client error:', err.message));
 
 function broadcast(data, excludeWs = null) {
   const payload = JSON.stringify(data);
