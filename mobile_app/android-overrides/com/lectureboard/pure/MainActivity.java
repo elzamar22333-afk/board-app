@@ -30,6 +30,11 @@ public class MainActivity extends BridgeActivity {
             WebSettings s = boardWebView.getSettings();
             s.setJavaScriptEnabled(true);
             s.setDomStorageEnabled(true);
+            // The Capacitor page runs on an HTTPS origin; pairing uses a local
+            // ws:// address on the LAN. Allow that trusted local mixed content.
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+                s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+            }
             boardWebView.setLayerType(WebView.LAYER_TYPE_HARDWARE, null);
             boardWebView.addJavascriptInterface(new NativeBridge(), "PLBNative");
             startLanDiscovery();
