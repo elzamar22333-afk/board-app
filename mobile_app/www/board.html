@@ -550,9 +550,18 @@
           sharedViewport = { scale: msg.viewport.scale, centerX: msg.viewport.centerX, centerY: msg.viewport.centerY };
           clampLaptopScroll();
         }
-        pages = Array.isArray(msg.pages) && msg.pages.length ? msg.pages : [[]];
-        redoStacks = pages.map(() => []);
-        currentPageIndex = Math.min(Math.max(0, msg.pageIndex || 0), pages.length - 1);
+        // After a real disconnect, the drawing device owns the latest local state.
+        // Restore that snapshot to the server instead of replacing it with a stale
+        // server snapshot that cannot include strokes made while Wi-Fi was down.
+        if (role === 'draw' && msg.type === 'init' && reconnectSyncPending) {
+          reconnectSyncPending = false;
+          sendSync({ type: 'sync_pages', pages, pageIndex: currentPageIndex });
+          sendViewport();
+        } else {
+          pages = Array.isArray(msg.pages) && msg.pages.length ? msg.pages : [[]];
+          redoStacks = pages.map(() => []);
+          currentPageIndex = Math.min(Math.max(0, msg.pageIndex || 0), pages.length - 1);
+        }
         liveStrokes.clear();
         cacheDirty = true;
       } else if (msg.type === 'viewport' && role === 'view' && msg.viewport) {
@@ -594,6 +603,8 @@
 
     let reconnectTimer = null;
     let manualDisconnect = false;
+    let hasEstablishedWSConnection = false;
+    let reconnectSyncPending = false;
 
     function normalizeWebSocketAddress(value) {
       let address = String(value || '').trim();
@@ -622,6 +633,8 @@
         if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
         ws = new WebSocket(wsUrl);
         ws.onopen = () => {
+          reconnectSyncPending = hasEstablishedWSConnection;
+          hasEstablishedWSConnection = true;
           wsConnected = true;
           if (role === 'draw') sendViewport();
           connBadge.textContent = 'متصل بالكمبيوتر';
