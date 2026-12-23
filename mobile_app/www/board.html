@@ -1087,6 +1087,88 @@
       }
       return [first, last];
     }
+    function fitLinearSystem3(matrix, values) {
+      const a = matrix.map((row,i)=>row.concat([values[i]]));
+      for (let col=0; col<3; col++) {
+        let pivot=col;
+        for (let row=col+1; row<3; row++) if (Math.abs(a[row][col])>Math.abs(a[pivot][col])) pivot=row;
+        if (Math.abs(a[pivot][col])<1e-9) return null;
+        [a[col],a[pivot]]=[a[pivot],a[col]];
+        const divisor=a[col][col];
+        for(let j=col;j<4;j++) a[col][j]/=divisor;
+        for(let row=0;row<3;row++) if(row!==col) {
+          const factor=a[row][col];
+          for(let j=col;j<4;j++) a[row][j]-=factor*a[col][j];
+        }
+      }
+      return [a[0][3],a[1][3],a[2][3]];
+    }
+
+    function recognizeOpenMathCurve(points, bounds, pathLength, direct) {
+      const {minX,maxX,minY,maxY}=bounds;
+      const width=maxX-minX, height=maxY-minY;
+      if(width<70 || height<16 || direct<width*0.48 || pathLength/direct>1.75) return null;
+      let increasing=0,decreasing=0;
+      for(let i=1;i<points.length;i++) {
+        const dx=points[i].x-points[i-1].x;
+        if(dx>1) increasing++; else if(dx< -1) decreasing++;
+      }
+      if(Math.max(increasing,decreasing) < points.length*0.72) return null;
+      const ordered = increasing>=decreasing ? points.slice().sort((a,b)=>a.x-b.x) : points.slice().sort((a,b)=>b.x-a.x);
+      const span=maxX-minX;
+      const normalized=ordered.map(p=>({t:(p.x-minX)/span*2-1,y:p.y}));
+      const n=normalized.length;
+      const meanY=normalized.reduce((sum,p)=>sum+p.y,0)/n;
+      const total=normalized.reduce((sum,p)=>sum+(p.y-meanY)**2,0);
+      if(total<height*height*n*0.012) return null;
+      const rmsError=(predict)=>Math.sqrt(normalized.reduce((sum,p)=>sum+(p.y-predict(p.t))**2,0)/n);
+      const baseRms=Math.sqrt(total/n);
+
+      const sums=[0,0,0,0,0];
+      for(const p of normalized) {
+        const t=p.t, t2=t*t;
+        sums[0]+=1; sums[1]+=t; sums[2]+=t2; sums[3]+=t2*t; sums[4]+=t2*t2;
+      }
+      const rhs=[0,0,0];
+      for(const p of normalized) { rhs[0]+=p.y; rhs[1]+=p.t*p.y; rhs[2]+=p.t*p.t*p.y; }
+      const coeff=fitLinearSystem3(
+        [[sums[0],sums[1],sums[2]],[sums[1],sums[2],sums[3]],[sums[2],sums[3],sums[4]]],rhs);
+      if(coeff) {
+        const predict=t=>coeff[0]+coeff[1]*t+coeff[2]*t*t;
+        const error=rmsError(predict);
+        if(error<Math.max(4.5,height*0.085) && error<baseRms*0.48 && Math.abs(coeff[2])>height*0.12) {
+          return Array.from({length:65},(_,i)=>{
+            const t=-1+2*i/64;
+            return {x:minX+(t+1)*span/2,y:predict(t)};
+          });
+        }
+      }
+
+      let best=null;
+      for(let cycles=0.55;cycles<=2.55;cycles+=0.10) {
+        let ss=0,cc=0,sc=0,sy=0,cy=0;
+        for(const p of normalized) {
+          const phase=2*Math.PI*cycles*(p.t+1)/2;
+          const sn=Math.sin(phase), cs=Math.cos(phase);
+          ss+=sn*sn; cc+=cs*cs; sc+=sn*cs; sy+=sn*p.y; cy+=cs*p.y;
+        }
+        const den=ss*cc-sc*sc;
+        if(Math.abs(den)<1e-8) continue;
+        const a=(sy*cc-cy*sc)/den, b=(cy*ss-sy*sc)/den;
+        const predict=t=>meanY+a*Math.sin(2*Math.PI*cycles*(t+1)/2)+b*Math.cos(2*Math.PI*cycles*(t+1)/2);
+        const error=rmsError(predict);
+        if(!best || error<best.error) best={error,predict,amplitude:Math.hypot(a,b),cycles};
+      }
+      if(best && best.error<Math.max(4.5,height*0.09) && best.error<baseRms*0.42 &&
+          best.amplitude>height*0.16 && best.cycles>0.72) {
+        return Array.from({length:97},(_,i)=>{
+          const t=-1+2*i/96;
+          return {x:minX+(t+1)*span/2,y:best.predict(t)};
+        });
+      }
+      return null;
+    }
+
     function recognizeShape(raw) {
       if (!raw || raw.length < 8) return null;
       const points = simplifyPoints(raw, 2.5);
@@ -1119,7 +1201,10 @@
           if (dist(tip, endPoint) > 8 && dist(poly[poly.length - 3], tip) > 8) return poly;
         }
       }
-      if (!closed || dx < 18 || dy < 18) return null;
+      if (!closed) {
+        return recognizeOpenMathCurve(points,{minX,maxX,minY,maxY},pathLength,direct);
+      }
+      if (dx < 18 || dy < 18) return null;
 
       const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
       const rx = dx / 2, ry = dy / 2;
