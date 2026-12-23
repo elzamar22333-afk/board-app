@@ -221,11 +221,7 @@
     const canvas = document.getElementById('board-canvas');
     const ctx = canvas.getContext('2d');
 
-    // Offscreen static layer cache (grid + baked strokes) so mobile GPU stays cool during long lectures
-    const cacheCanvas = document.createElement('canvas');
-    cacheCanvas.width = WORLD_W;
-    cacheCanvas.height = WORLD_H;
-    const cacheCtx = cacheCanvas.getContext('2d');
+    // The drawing plane is unbounded; redraw only the visible grid and saved strokes.
     let cacheDirty = true;
 
     const pensBtn = document.getElementById('pens-btn');
@@ -551,7 +547,7 @@
     }
 
     function fitMobileToScreen() {
-      const s = Math.max(viewW / WORLD_W, viewH / WORLD_H);
+      const s = Math.min(viewW / WORLD_W, viewH / WORLD_H);
       baseFitScale = s;
       cam.scale = s;
       cam.x = (viewW - WORLD_W * s) / 2;
@@ -560,11 +556,30 @@
     }
 
     function getLaptopTransform() {
-      const s = Math.min(viewW / WORLD_W, viewH / WORLD_H);
+      let minX = 0, minY = 0, maxX = WORLD_W, maxY = WORLD_H;
+      let hasPoints = false;
+      for (const page of pages) for (const stroke of page || []) {
+        for (const point of (stroke && stroke.points) || []) {
+          if (!Number.isFinite(point.x) || !Number.isFinite(point.y)) continue;
+          if (!hasPoints) {
+            minX = maxX = point.x;
+            minY = maxY = point.y;
+            hasPoints = true;
+          } else {
+            minX = Math.min(minX, point.x); minY = Math.min(minY, point.y);
+            maxX = Math.max(maxX, point.x); maxY = Math.max(maxY, point.y);
+          }
+        }
+      }
+      const pad = 120;
+      minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+      const worldW = Math.max(480, maxX - minX);
+      const worldH = Math.max(320, maxY - minY);
+      const s = Math.min(viewW / worldW, viewH / worldH);
       return {
         scale: s,
-        x: (viewW - WORLD_W * s) / 2,
-        y: (viewH - WORLD_H * s) / 2
+        x: (viewW - worldW * s) / 2 - minX * s,
+        y: (viewH - worldH * s) / 2 - minY * s
       };
     }
 
@@ -610,16 +625,25 @@
     }
 
     function drawGridOn(targetCtx) {
+      const t = getViewTransform();
+      const left = (0 - t.x) / t.scale;
+      const right = (viewW - t.x) / t.scale;
+      const top = (0 - t.y) / t.scale;
+      const bottom = (viewH - t.y) / t.scale;
+      const firstX = Math.floor(left / GRID_STEP) * GRID_STEP;
+      const lastX = Math.ceil(right / GRID_STEP) * GRID_STEP;
+      const firstY = Math.floor(top / GRID_STEP) * GRID_STEP;
+      const lastY = Math.ceil(bottom / GRID_STEP) * GRID_STEP;
       targetCtx.strokeStyle = 'rgba(15, 23, 42, 0.10)';
-      targetCtx.lineWidth = 1;
+      targetCtx.lineWidth = 1 / t.scale;
       targetCtx.beginPath();
-      for (let x = 0; x <= WORLD_W; x += GRID_STEP) {
-        targetCtx.moveTo(x, 0);
-        targetCtx.lineTo(x, WORLD_H);
+      for (let x = firstX; x <= lastX; x += GRID_STEP) {
+        targetCtx.moveTo(x, top);
+        targetCtx.lineTo(x, bottom);
       }
-      for (let y = 0; y <= WORLD_H; y += GRID_STEP) {
-        targetCtx.moveTo(0, y);
-        targetCtx.lineTo(WORLD_W, y);
+      for (let y = firstY; y <= lastY; y += GRID_STEP) {
+        targetCtx.moveTo(left, y);
+        targetCtx.lineTo(right, y);
       }
       targetCtx.stroke();
     }
@@ -758,19 +782,12 @@
     }
 
     function rebuildCache() {
-      cacheCtx.fillStyle = '#ffffff';
-      cacheCtx.fillRect(0, 0, WORLD_W, WORLD_H);
-      drawGridOn(cacheCtx);
-      getStrokes().forEach((s) => drawStrokeOn(cacheCtx, s, null, false));
+      // Kept as a compatibility hook for existing undo/redo and visibility paths.
       cacheDirty = false;
     }
 
-    function bakeStrokeToCache(stroke) {
-      if (cacheDirty) {
-        rebuildCache();
-        return;
-      }
-      drawStrokeOn(cacheCtx, stroke, null, false);
+    function bakeStrokeToCache(_stroke) {
+      cacheDirty = false;
     }
 
     function ensureLaserAnim() {
@@ -808,7 +825,8 @@
       ctx.translate(t.x, t.y);
       ctx.scale(t.scale, t.scale);
 
-      ctx.drawImage(cacheCanvas, 0, 0);
+      drawGridOn(ctx);
+      getStrokes().forEach((s) => drawStrokeOn(ctx, s, null, false));
 
       liveStrokes.forEach((s) => drawStrokeOn(ctx, s, null, false));
 
