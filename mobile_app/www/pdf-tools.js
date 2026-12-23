@@ -36,8 +36,43 @@
   const file=toolbar.querySelector('#plb-pdf-file'),prev=toolbar.querySelector('#plb-pdf-prev'),next=toolbar.querySelector('#plb-pdf-next'),pageLabel=toolbar.querySelector('#plb-pdf-page'),crop=toolbar.querySelector('#plb-pdf-crop'),close=toolbar.querySelector('#plb-pdf-close');
   const pageCanvas=stage.querySelector('#plb-pdf-canvas'),select=stage.querySelector('#plb-pdf-select'),pctx=pageCanvas.getContext('2d'),sctx=select.getContext('2d');
   let pdf=null,pageNo=1,cropMode=false,start=null,rect=null,ws=null,wsTimer=null,items=new Map(),active=null,gesture=null;
-  function wsUrl(){if(discoveredHost){let h=discoveredHost.replace(/^https?:/,'').replace(/^wss?:\/\//,'');return 'ws://'+h.replace(/\/$/,'');}if(location.protocol==='http:'||location.protocol==='https:')return (location.protocol==='https:'?'wss://':'ws://')+location.host;return '';}
-  function connectSync(){const u=wsUrl();if(!u|| (ws&&(ws.readyState===0||ws.readyState===1)))return;try{ws=new WebSocket(u);ws.onmessage=e=>{try{const m=JSON.parse(e.data);if(m.type==='init'&&Array.isArray(m.snippets))m.snippets.forEach(drawSnippet);if(m.type==='snippet_update')drawSnippet(m.snippet);if(m.type==='snippet_delete')removeSnippet(m.id);}catch(_){}};ws.onclose=()=>{clearTimeout(wsTimer);wsTimer=setTimeout(connectSync,2500);};}catch(_){}}
+  function wsUrl(){
+    if(discoveredHost){
+      let h=String(discoveredHost).trim()
+        .replace(/^wss?:\\/\\//i,'')
+        .replace(/^https?:\\/\\//i,'')
+        .replace(/\\/$/,'');
+      if(!/:\\d+$/.test(h)) h += ':3000';
+      return 'ws://' + h;
+    }
+    if(location.protocol==='http:'||location.protocol==='https:') return (location.protocol==='https:'?'wss://':'ws://')+location.host;
+    return '';
+  }
+  function connectSync(){
+    const u=wsUrl();
+    if(!u || (ws && (ws.readyState===WebSocket.CONNECTING || ws.readyState===WebSocket.OPEN))) return;
+    clearTimeout(wsTimer);
+    try {
+      const current=new WebSocket(u);
+      ws=current;
+      current.onmessage=e=>{
+        try {
+          const m=JSON.parse(e.data);
+          if(m.type==='init'&&Array.isArray(m.snippets)) m.snippets.forEach(drawSnippet);
+          if(m.type==='snippet_update') drawSnippet(m.snippet);
+          if(m.type==='snippet_delete') removeSnippet(m.id);
+        } catch(_){}
+      };
+      const retry=()=>{
+        if(ws!==current) return;
+        ws=null;
+        clearTimeout(wsTimer);
+        wsTimer=setTimeout(connectSync,1800);
+      };
+      current.onclose=retry;
+      current.onerror=()=>{try{current.close();}catch(_){};retry();};
+    } catch(_) { ws=null; wsTimer=setTimeout(connectSync,1800); }
+  }
   function send(m){if(ws&&ws.readyState===1)ws.send(JSON.stringify(m));}
   function renderSnippetControls(){if(displayRole)return;const host=toolbar.querySelector('#plb-snippet-controls');host.replaceChildren();for(const [id,item] of items){const group=document.createElement('span');group.style.display='inline-flex';group.style.gap='3px';group.style.alignItems='center';const label=document.createElement('small');label.textContent='قصاصة';const toggle=document.createElement('button');toggle.textContent=item.hidden?'إظهار':'إخفاء';toggle.onclick=()=>{item.hidden=!item.hidden;items.set(id,item);const el=document.getElementById('plb-sn-'+id);if(el)el.style.display=item.hidden?'none':'block';send({type:'snippet_update',snippet:item});renderSnippetControls();};const del=document.createElement('button');del.textContent='حذف';del.onclick=()=>{send({type:'snippet_delete',id});removeSnippet(id);};group.append(label,toggle,del);host.append(group);}}
   function drawSnippet(item){if(!item||!item.id||!item.data)return;items.set(item.id,item);if(displayRole){let el=document.getElementById('plb-sn-'+item.id);if(!el){el=document.createElement('img');el.id='plb-sn-'+item.id;el.className='plb-snippet';el.draggable=false;document.body.appendChild(el);wireSnippet(el,item.id);}el.src=item.data;el.style.left=(item.x*100)+'%';el.style.top=(item.y*100)+'%';el.style.width=(item.w*100)+'%';el.style.height=(item.h*100)+'%';el.style.display=item.hidden?'none':'block';}renderSnippetControls();}
