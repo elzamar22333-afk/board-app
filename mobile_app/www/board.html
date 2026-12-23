@@ -114,6 +114,14 @@
       font-weight: 600;
     }
 
+    .pen-settings { display:grid; gap:8px; padding:8px 10px; border-top:1px solid rgba(15,23,42,.12); min-width:230px; }
+    .pen-settings label { display:flex; align-items:center; justify-content:space-between; gap:10px; color:#0f172a; font-size:12px; }
+    .pen-settings input[type="range"] { width:125px; accent-color:#2563eb; }
+    .pen-color-grid { display:grid; grid-template-columns:repeat(8, 22px); gap:6px; justify-content:center; padding:3px 0; }
+    .pen-color-swatch { width:22px; height:22px; border:2px solid #fff; outline:1px solid #cbd5e1; border-radius:50%; padding:0; cursor:pointer; }
+    .pen-color-swatch.active { outline:2px solid #0f172a; transform:scale(1.08); }
+    .pen-custom-color { width:100%; min-height:30px; }
+    body.role-view { overscroll-behavior:none; }
     .menu-sep {
       height: 1px;
       background: rgba(15, 23, 42, 0.12);
@@ -197,6 +205,15 @@
         <button class="pen-option" data-pen="calligraphy">✍ خط عربي</button>
         <button class="pen-option" data-pen="dashed">┄ متقطع</button>
         <button class="pen-option" data-pen="dotted">⋯ منقط</button>
+        <div class="pen-settings" id="pen-settings">
+          <label>سمك الخط <strong id="pen-width-value">3 px</strong></label>
+          <input id="pen-width" type="range" min="1" max="18" step="0.5" value="3" />
+          <label>لون القلم</label>
+          <div class="pen-color-grid" id="pen-color-grid">
+            <button type="button" class="pen-color-swatch" data-color="#111827" style="background:#111827" aria-label="لون #111827"></button><button type="button" class="pen-color-swatch" data-color="#334155" style="background:#334155" aria-label="لون #334155"></button><button type="button" class="pen-color-swatch" data-color="#64748b" style="background:#64748b" aria-label="لون #64748b"></button><button type="button" class="pen-color-swatch" data-color="#ef4444" style="background:#ef4444" aria-label="لون #ef4444"></button><button type="button" class="pen-color-swatch" data-color="#f97316" style="background:#f97316" aria-label="لون #f97316"></button><button type="button" class="pen-color-swatch" data-color="#f59e0b" style="background:#f59e0b" aria-label="لون #f59e0b"></button><button type="button" class="pen-color-swatch" data-color="#eab308" style="background:#eab308" aria-label="لون #eab308"></button><button type="button" class="pen-color-swatch" data-color="#84cc16" style="background:#84cc16" aria-label="لون #84cc16"></button><button type="button" class="pen-color-swatch" data-color="#22c55e" style="background:#22c55e" aria-label="لون #22c55e"></button><button type="button" class="pen-color-swatch" data-color="#10b981" style="background:#10b981" aria-label="لون #10b981"></button><button type="button" class="pen-color-swatch" data-color="#14b8a6" style="background:#14b8a6" aria-label="لون #14b8a6"></button><button type="button" class="pen-color-swatch" data-color="#06b6d4" style="background:#06b6d4" aria-label="لون #06b6d4"></button><button type="button" class="pen-color-swatch" data-color="#0ea5e9" style="background:#0ea5e9" aria-label="لون #0ea5e9"></button><button type="button" class="pen-color-swatch" data-color="#3b82f6" style="background:#3b82f6" aria-label="لون #3b82f6"></button><button type="button" class="pen-color-swatch" data-color="#6366f1" style="background:#6366f1" aria-label="لون #6366f1"></button><button type="button" class="pen-color-swatch" data-color="#8b5cf6" style="background:#8b5cf6" aria-label="لون #8b5cf6"></button><button type="button" class="pen-color-swatch" data-color="#a855f7" style="background:#a855f7" aria-label="لون #a855f7"></button><button type="button" class="pen-color-swatch" data-color="#d946ef" style="background:#d946ef" aria-label="لون #d946ef"></button><button type="button" class="pen-color-swatch" data-color="#ec4899" style="background:#ec4899" aria-label="لون #ec4899"></button><button type="button" class="pen-color-swatch" data-color="#f43f5e" style="background:#f43f5e" aria-label="لون #f43f5e"></button><button type="button" class="pen-color-swatch" data-color="#ffffff" style="background:#ffffff" aria-label="لون #ffffff"></button><button type="button" class="pen-color-swatch" data-color="#92400e" style="background:#92400e" aria-label="لون #92400e"></button><button type="button" class="pen-color-swatch" data-color="#78350f" style="background:#78350f" aria-label="لون #78350f"></button><button type="button" class="pen-color-swatch" data-color="#000000" style="background:#000000" aria-label="لون #000000"></button>
+          </div>
+          <input id="pen-custom-color" class="pen-custom-color" type="color" value="#111827" aria-label="اختيار لون مخصص" />
+        </div>
         <div class="menu-sep"></div>
         <button class="clear-option" id="clear-all-btn">🗑 مسح الكل</button>
       </div>
@@ -257,6 +274,10 @@
     const pensLabel = document.getElementById('pens-label');
     const penMenu = document.getElementById('pen-menu');
     const penOptions = Array.from(penMenu.querySelectorAll('.pen-option'));
+    const penWidthInput = document.getElementById('pen-width');
+    const penWidthValue = document.getElementById('pen-width-value');
+    const penColorGrid = document.getElementById('pen-color-grid');
+    const penCustomColor = document.getElementById('pen-custom-color');
     const clearAllBtn = document.getElementById('clear-all-btn');
     const laserBtn = document.getElementById('laser-btn');
     const scanQrBtn = document.getElementById('scan-qr-btn');
@@ -363,6 +384,37 @@
       undoBtn.disabled = getStrokes().length === 0;
       redoBtn.disabled = getRedoStack().length === 0;
     }
+
+    const PEN_SETTINGS_KEY = 'plb-pen-settings-v1';
+    const penSettingsDefaults = { width: 3, color: '#111827' };
+    let penSettings = { ...penSettingsDefaults };
+    try { penSettings = { ...penSettingsDefaults, ...JSON.parse(localStorage.getItem(PEN_SETTINGS_KEY) || '{}') }; } catch (_) {}
+    penSettings.width = Math.max(1, Math.min(18, Number(penSettings.width) || 3));
+    if (!/^#[0-9a-f]{6}$/i.test(penSettings.color)) penSettings.color = penSettingsDefaults.color;
+    function savePenSettings() {
+      try { localStorage.setItem(PEN_SETTINGS_KEY, JSON.stringify(penSettings)); } catch (_) {}
+    }
+    function updatePenSettingsUI() {
+      penWidthInput.value = String(penSettings.width);
+      penWidthValue.textContent = penSettings.width + ' px';
+      penCustomColor.value = penSettings.color;
+      penColorGrid.querySelectorAll('.pen-color-swatch').forEach(b => b.classList.toggle('active', b.dataset.color.toLowerCase() === penSettings.color.toLowerCase()));
+    }
+    penWidthInput.addEventListener('input', () => {
+      penSettings.width = Number(penWidthInput.value);
+      savePenSettings(); updatePenSettingsUI();
+    });
+    penColorGrid.addEventListener('click', e => {
+      const swatch = e.target.closest('.pen-color-swatch');
+      if (!swatch) return;
+      penSettings.color = swatch.dataset.color;
+      savePenSettings(); updatePenSettingsUI();
+    });
+    penCustomColor.addEventListener('input', () => {
+      penSettings.color = penCustomColor.value;
+      savePenSettings(); updatePenSettingsUI();
+    });
+    updatePenSettingsUI();
 
     function syncPenUI() {
       const isLaser = penType === 'laser';
@@ -832,19 +884,19 @@
           targetCtx.stroke();
         }
       } else if (tool === 'pencil') {
-        targetCtx.strokeStyle = '#334155';
+        targetCtx.strokeStyle = st.color || '#334155';
         targetCtx.globalAlpha = 0.72;
         targetCtx.lineWidth = st.width;
         tracePathOn(targetCtx, st.points);
         targetCtx.stroke();
       } else if (tool === 'fountain') {
-        targetCtx.strokeStyle = '#0f172a';
+        targetCtx.strokeStyle = st.color || '#0f172a';
         targetCtx.globalAlpha = 0.95;
         targetCtx.lineWidth = st.width * 1.15;
         tracePathOn(targetCtx, st.points);
         targetCtx.stroke();
       } else if (tool === 'marker') {
-        targetCtx.strokeStyle = '#f59e0b';
+        targetCtx.strokeStyle = st.color || '#f59e0b';
         targetCtx.globalAlpha = 0.34;
         targetCtx.lineWidth = st.width * 3.4;
         tracePathOn(targetCtx, st.points);
@@ -898,7 +950,7 @@
         tracePathOn(targetCtx, st.points);
         targetCtx.stroke();
       } else {
-        targetCtx.strokeStyle = '#0f172a';
+        targetCtx.strokeStyle = st.color || '#0f172a';
         targetCtx.globalAlpha = 1;
         targetCtx.lineWidth = st.width;
         tracePathOn(targetCtx, st.points);
@@ -988,12 +1040,9 @@
     }
 
     function getStrokeWidth(pressure) {
-      const p = pressure && pressure > 0 ? pressure : 0.6;
       const comp = getZoomCompensation();
-      if (penType === 'pencil') return Math.max(1.5, p * 4.5 * comp);
-      if (penType === 'marker') return Math.max(3.5, p * 7.5 * comp);
       if (penType === 'laser') return laserSettings.width;
-      return Math.max(1.3, p * 3.4 * comp);
+      return Math.max(0.5, penSettings.width * comp);
     }
 
     function simplifyPoints(points, minDist = 1.6) {
@@ -1108,7 +1157,7 @@
       currentStroke = {
         tool: penType,
         width: getStrokeWidth(e.pressure),
-        ...(penType === 'laser' ? { color: laserSettings.color, effect: laserSettings.effect, duration: laserSettings.duration } : {}),
+        ...(penType === 'laser' ? { color: laserSettings.color, effect: laserSettings.effect, duration: laserSettings.duration } : { color: penSettings.color }),
         points: [startPt],
         rawPoints: [startPt]
       };
@@ -1269,8 +1318,9 @@
     canvas.addEventListener('wheel', (e) => {
       if (role === 'view') {
         e.preventDefault();
-        viewScrollY += e.deltaY;
-        getLaptopTransform();
+        if (e.ctrlKey || e.metaKey) return;
+        const maxScroll = Math.max(0, (WORLD_H * (sharedViewport && sharedViewport.scale || 1)) - viewH);
+        viewScrollY = Math.max(0, Math.min(maxScroll, viewScrollY + e.deltaY));
         scheduleRender();
         return;
       }
@@ -1286,6 +1336,15 @@
       sendViewport();
       scheduleRender();
     }, { passive: false });
+
+    if (role === 'view') {
+      // The presentation laptop is read-only: block browser zoom shortcuts.
+      window.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && ['+','=','-','0'].includes(e.key)) e.preventDefault();
+      }, { capture: true });
+      canvas.addEventListener('gesturestart', e => e.preventDefault(), { passive: false });
+      canvas.addEventListener('gesturechange', e => e.preventDefault(), { passive: false });
+    }
 
     resize();
     updateUndoRedoUI();
