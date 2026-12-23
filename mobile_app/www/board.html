@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>سبورة نقية — تطبيق</title>
+  <style>
+    * { box-sizing: border-box; touch-action: none; user-select: none; -webkit-user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: #ffffff;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+    }
+
+    #board-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    body.role-view #mobile-controls,
+    body.role-view #conn-badge {
+      display: none !important;
+    }
+
+    #mobile-controls {
+      position: fixed;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 120;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .dropdown {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      pointer-events: auto;
+    }
+
+    .float-btn {
+      height: 36px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(15, 23, 42, 0.16);
+      background: rgba(255, 255, 255, 0.94);
+      color: #0f172a;
+      font-size: 13px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+      pointer-events: auto;
+    }
+    .float-btn.active {
+      background: #0f172a;
+      color: #ffffff;
+      border-color: #0f172a;
+    }
+    .float-btn.laser-active {
+      background: #facc15;
+      color: #0f172a;
+      border-color: #ca8a04;
+      font-weight: 700;
+    }
+    .float-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    .dropdown-menu {
+      display: none;
+      position: absolute;
+      top: 44px;
+      right: 0;
+      z-index: 200;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 175px;
+      padding: 6px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.98);
+      border: 1px solid rgba(15, 23, 42, 0.16);
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+    }
+    .dropdown-menu.open { display: flex; }
+
+    .pen-option {
+      border: none;
+      background: transparent;
+      color: #0f172a;
+      padding: 8px 11px;
+      border-radius: 9px;
+      text-align: right;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pen-option:hover, .pen-option.active {
+      background: rgba(15, 23, 42, 0.09);
+      font-weight: 600;
+    }
+
+    .menu-sep {
+      height: 1px;
+      background: rgba(15, 23, 42, 0.12);
+      margin: 3px 4px;
+    }
+
+    .clear-option {
+      border: none;
+      background: transparent;
+      color: #b91c1c;
+      padding: 8px 11px;
+      border-radius: 9px;
+      text-align: right;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .clear-option:hover {
+      background: rgba(220, 38, 38, 0.12);
+    }
+
+    #pairing-panel {
+      position: fixed; inset: 0; z-index: 300; display: none; align-items: center; justify-content: center;
+      background: rgba(15,23,42,.62); padding: 24px; direction: rtl;
+    }
+    body.role-view #pairing-panel { display: flex; }
+    #pairing-card { width: min(92vw, 390px); background: #fff; color: #0f172a; border-radius: 22px;
+      padding: 24px; text-align: center; box-shadow: 0 24px 70px rgba(0,0,0,.28); }
+    #pairing-card h2 { margin: 0 0 8px; font-size: 23px; }
+    #pairing-card p { margin: 7px 0; color: #475569; line-height: 1.7; font-size: 14px; }
+    #pairing-qr { width: 224px; height: 224px; object-fit: contain; margin: 12px auto; display: block; }
+    #pairing-status { font-size: 13px; color: #2563eb; }
+    #pairing-address { direction: ltr; unicode-bidi: plaintext; font-size: 12px; color: #64748b; overflow-wrap: anywhere; }
+    #pairing-close { border: 0; border-radius: 999px; padding: 10px 20px; background: #0f172a; color: white; font-size: 14px; }
+    body.role-view.pairing-hidden #pairing-panel { display: none; }
+
+    #conn-badge {
+      position: fixed;
+      bottom: 10px;
+      right: 10px;
+      z-index: 100;
+      font-size: 11px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.72);
+      color: #ffffff;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="mobile-controls">
+    <div class="dropdown">
+      <button class="float-btn active" id="pens-btn">
+        <span id="pens-label">✏ رصاص</span>
+        <span>▾</span>
+      </button>
+      <div class="dropdown-menu" id="pen-menu">
+        <button class="pen-option active" data-pen="pencil">✏ رصاص</button>
+        <button class="pen-option" data-pen="ballpoint">✒ جاف</button>
+        <button class="pen-option" data-pen="fountain">🖋 حبر سائل</button>
+        <button class="pen-option" data-pen="marker">🖍 ماركر</button>
+        <button class="pen-option" data-pen="neon">🌈 نيون متوهج</button>
+        <button class="pen-option" data-pen="chalk">🤍 طباشير</button>
+        <button class="pen-option" data-pen="charcoal">🖤 فحم</button>
+        <button class="pen-option" data-pen="calligraphy">✍ خط عربي</button>
+        <button class="pen-option" data-pen="dashed">┄ متقطع</button>
+        <button class="pen-option" data-pen="dotted">⋯ منقط</button>
+        <div class="menu-sep"></div>
+        <button class="clear-option" id="clear-all-btn">🗑 مسح الكل</button>
+      </div>
+    </div>
+
+    <button class="float-btn" id="laser-btn">⚡ ليزر</button>
+    <button class="float-btn" id="undo-btn" title="رجوع">↶</button>
+    <button class="float-btn" id="redo-btn" title="تقدم">↷</button>
+  </div>
+
+  <canvas id="board-canvas"></canvas>
+  <div id="conn-badge">غير متصل</div>
+  <section id="pairing-panel" aria-label="ربط الهاتف">
+    <div id="pairing-card">
+      <h2>اربط هاتفك بالسبورة</h2>
+      <p>اتصل بنفس شبكة Wi-Fi ثم امسح رمز QR بكاميرا الهاتف.</p>
+      <img id="pairing-qr" alt="رمز QR للاتصال بالسبورة" />
+      <div id="pairing-status">جارٍ تجهيز رمز الربط...</div>
+      <p id="pairing-address"></p>
+      <p>إذا لم تكن على الشبكة نفسها، فعّل نقطة اتصال الهاتف أو الكمبيوتر ثم أعد المحاولة.</p>
+      <button id="pairing-close" type="button">بدء المحاضرة</button>
+    </div>
+  </section>
+
+  <script>
+    const WORLD_W = 1920;
+    const WORLD_H = 1080;
+    const GRID_STEP = 48;
+    const MAX_UNDO_REDO = 120;
+
+    const params = new URLSearchParams(location.search);
+    const role = params.get('role') === 'view' ? 'view' : 'draw';
+    let hostOverride = params.get('ws') || '';
+    if (role === 'view') document.body.classList.add('role-view');
+
+    const canvas = document.getElementById('board-canvas');
+    const ctx = canvas.getContext('2d');
+
+    // Offscreen static layer cache (grid + baked strokes) so mobile GPU stays cool during long lectures
+    const cacheCanvas = document.createElement('canvas');
+    cacheCanvas.width = WORLD_W;
+    cacheCanvas.height = WORLD_H;
+    const cacheCtx = cacheCanvas.getContext('2d');
+    let cacheDirty = true;
+
+    const pensBtn = document.getElementById('pens-btn');
+    const pensLabel = document.getElementById('pens-label');
+    const penMenu = document.getElementById('pen-menu');
+    const penOptions = Array.from(penMenu.querySelectorAll('.pen-option'));
+    const clearAllBtn = document.getElementById('clear-all-btn');
+    const laserBtn = document.getElementById('laser-btn');
+    const undoBtn = document.getElementById('undo-btn');
+    const redoBtn = document.getElementById('redo-btn');
+    const connBadge = document.getElementById('conn-badge');
+    const pairingStatus = document.getElementById('pairing-status');
+    const pairingQr = document.getElementById('pairing-qr');
+    const pairingAddress = document.getElementById('pairing-address');
+    const pairingClose = document.getElementById('pairing-close');
+    if (pairingClose) pairingClose.addEventListener('click', () => document.body.classList.add('pairing-hidden'));
+    if (role === 'view') {
+      fetch('/api/pair').then(r => { if (!r.ok) throw new Error('pair endpoint'); return r.json(); }).then(data => {
+        pairingQr.src = data.qr;
+        pairingAddress.textContent = data.address;
+        pairingStatus.textContent = 'امسح الرمز لفتح لوحة الكتابة على الهاتف';
+      }).catch(() => { pairingStatus.textContent = 'تعذر إنشاء رمز الربط. تحقق من اتصال الشبكة.'; });
+    }
+
+    const PEN_LABELS = {
+      pencil: '✏ رصاص',
+      ballpoint: '✒ جاف',
+      fountain: '🖋 حبر سائل',
+      marker: '🖍 ماركر',
+      neon: '🌈 نيون متوهج',
+      chalk: '🤍 طباشير',
+      charcoal: '🖤 فحم',
+      calligraphy: '✍ خط عربي',
+      dashed: '┄ متقطع',
+      dotted: '⋯ منقط'
+    };
+
+    let penType = 'pencil';
+    let lastPen = 'pencil';
+
+    let pages = [[]];
+    let redoStacks = [[]];
+    let currentPageIndex = 0;
+    const liveStrokes = new Map();
+    let laserStrokes = [];
+    const LASER_DURATION_MS = 2200;
+    let currentStroke = null;
+    let pendingDeltaPoints = [];
+    let lastDeltaEmit = 0;
+    let rafRenderQueued = false;
+    let laserRafId = 0;
+
+    const strokeId = 'dev-' + Math.random().toString(36).slice(2, 9);
+    const activePointers = new Map();
+    let pinchStart = null;
+
+    let cam = { scale: 1, x: 0, y: 0 };
+    let baseFitScale = 1;
+    let initializedCam = false;
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
+
+    let ws = null;
+    let wsConnected = false;
+    const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('pure_lecture_board_v5') : null;
+
+    function getStrokes() {
+      if (!pages[currentPageIndex]) pages[currentPageIndex] = [];
+      return pages[currentPageIndex];
+    }
+    function setStrokes(arr) {
+      pages[currentPageIndex] = arr;
+      cacheDirty = true;
+    }
+    function getRedoStack() {
+      if (!redoStacks[currentPageIndex]) redoStacks[currentPageIndex] = [];
+      return redoStacks[currentPageIndex];
+    }
+    function updateUndoRedoUI() {
+      undoBtn.disabled = getStrokes().length === 0;
+      redoBtn.disabled = getRedoStack().length === 0;
+    }
+
+    function syncPenUI() {
+      const isLaser = penType === 'laser';
+      laserBtn.classList.toggle('laser-active', isLaser);
+      pensBtn.classList.toggle('active', !isLaser);
+      pensLabel.textContent = PEN_LABELS[lastPen] || PEN_LABELS.pencil;
+      penOptions.forEach((opt) => opt.classList.toggle('active', !isLaser && opt.dataset.pen === penType));
+    }
+
+    pensBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      penMenu.classList.toggle('open');
+    });
+
+    penOptions.forEach((opt) => {
+      opt.addEventListener('click', (e) => {
+        e.stopPropagation();
+        penType = opt.dataset.pen;
+        lastPen = penType;
+        penMenu.classList.remove('open');
+        syncPenUI();
+      });
+    });
+
+    clearAllBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      penMenu.classList.remove('open');
+      const cur = getStrokes();
+      if (cur.length) {
+        redoStacks[currentPageIndex] = cur.slice(-MAX_UNDO_REDO);
+      }
+      setStrokes([]);
+      liveStrokes.clear();
+      laserStrokes = [];
+      updateUndoRedoUI();
+      sendSync({ type: 'clear' });
+      scheduleRender();
+    });
+
+    laserBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      penMenu.classList.remove('open');
+      penType = penType === 'laser' ? lastPen : 'laser';
+      syncPenUI();
+    });
+
+    undoBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const cur = getStrokes();
+      if (!cur.length) return;
+      const popped = cur.pop();
+      const stack = getRedoStack();
+      stack.push(popped);
+      if (stack.length > MAX_UNDO_REDO) stack.shift();
+      cacheDirty = true;
+      updateUndoRedoUI();
+      sendSync({ type: 'sync', strokes: cur });
+      scheduleRender();
+    });
+
+    redoBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const stack = getRedoStack();
+      if (!stack.length) return;
+      const restored = stack.pop();
+      getStrokes().push(restored);
+      cacheDirty = true;
+      updateUndoRedoUI();
+      sendSync({ type: 'sync', strokes: getStrokes() });
+      scheduleRender();
+    });
+
+    document.addEventListener('click', () => penMenu.classList.remove('open'));
+
+    function sendSync(payload) {
+      if (wsConnected && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(payload));
+      } else if (bc) {
+        bc.postMessage(payload);
+      }
+    }
+
+    function handleMessage(msg) {
+      if (!msg || !msg.type) return;
+      if (msg.type === 'init' || msg.type === 'sync_pages') {
+        pages = Array.isArray(msg.pages) && msg.pages.length ? msg.pages : [[]];
+        redoStacks = pages.map(() => []);
+        currentPageIndex = Math.min(Math.max(0, msg.pageIndex || 0), pages.length - 1);
+        liveStrokes.clear();
+        cacheDirty = true;
+      } else if (msg.type === 'sync') {
+        setStrokes(Array.isArray(msg.strokes) ? msg.strokes : []);
+        liveStrokes.clear();
+      } else if (msg.type === 'stroke_delta') {
+        let entry = liveStrokes.get(msg.strokeId);
+        if (!entry) {
+          entry = { tool: msg.tool, width: msg.width, points: [] };
+          liveStrokes.set(msg.strokeId, entry);
+        }
+        if (Array.isArray(msg.points)) entry.points.push(...msg.points);
+      } else if (msg.type === 'stroke_point') {
+        liveStrokes.set(msg.strokeId, msg.stroke);
+      } else if (msg.type === 'stroke') {
+        liveStrokes.delete(msg.strokeId);
+        if (msg.stroke && msg.stroke.tool === 'laser') {
+          laserStrokes.push({ ...msg.stroke, createdAt: performance.now() });
+          ensureLaserAnim();
+        } else if (msg.stroke) {
+          getStrokes().push(msg.stroke);
+          bakeStrokeToCache(msg.stroke);
+        }
+      } else if (msg.type === 'clear') {
+        setStrokes([]);
+        liveStrokes.clear();
+        laserStrokes = [];
+      }
+      updateUndoRedoUI();
+      scheduleRender();
+    }
+
+    let reconnectTimer = null;
+    let manualDisconnect = false;
+
+    function normalizeWebSocketAddress(value) {
+      let address = String(value || '').trim();
+      if (!address) return '';
+      if (/^https?:\/\//i.test(address)) address = address.replace(/^http/i, 'ws');
+      if (!/^wss?:\/\//i.test(address)) address = `ws://${address}`;
+      if (!/:[0-9]+(?:\/|$)/.test(address.replace(/^wss?:\/\//i, ''))) {
+        address = address.replace(/\/$/, '') + ':3000';
+      }
+      return address;
+    }
+
+    function connectWS() {
+      if (manualDisconnect) return;
+      if (location.protocol === 'file:' && !hostOverride) {
+        connBadge.textContent = 'اضغط لإدخال عنوان الكمبيوتر';
+        return;
+      }
+      let wsUrl = hostOverride
+        ? normalizeWebSocketAddress(hostOverride)
+        : `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}`;
+      const pairingToken = params.get('token');
+      if (pairingToken) wsUrl += `${wsUrl.includes('?') ? '&' : '?'}token=${encodeURIComponent(pairingToken)}`;
+      if (!wsUrl) return;
+      try {
+        if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+        ws = new WebSocket(wsUrl);
+        ws.onopen = () => {
+          wsConnected = true;
+          connBadge.textContent = 'متصل بالكمبيوتر';
+          connBadge.style.background = 'rgba(22,163,74,0.85)';
+        };
+        ws.onerror = () => { wsConnected = false; };
+        ws.onclose = () => {
+          wsConnected = false;
+          connBadge.textContent = role === 'draw' ? 'اضغط لإعادة الاتصال' : 'بانتظار جهاز الكتابة...';
+          connBadge.style.background = 'rgba(220,38,38,0.85)';
+          clearTimeout(reconnectTimer);
+          reconnectTimer = setTimeout(connectWS, 2500);
+        };
+        ws.onmessage = (e) => {
+          try { handleMessage(JSON.parse(e.data)); } catch (_) {}
+        };
+      } catch (_) {}
+    }
+
+    connBadge.addEventListener('click', () => {
+      if (role !== 'draw') return;
+      const entered = window.prompt('أدخل عنوان الكمبيوتر على شبكة Wi-Fi\nمثال: 192.168.1.5 أو 192.168.1.5:3000', hostOverride || '');
+      if (entered === null) return;
+      const normalized = normalizeWebSocketAddress(entered);
+      if (!normalized) return;
+      hostOverride = normalized;
+      manualDisconnect = false;
+      clearTimeout(reconnectTimer);
+      if (ws) { ws.onclose = null; ws.close(); }
+      ws = null;
+      wsConnected = false;
+      connBadge.textContent = 'جارٍ الاتصال...';
+      connBadge.style.background = 'rgba(37,99,235,0.85)';
+      connectWS();
+    });
+
+    if (bc) {
+      bc.onmessage = (e) => {
+        if (!wsConnected) handleMessage(e.data);
+      };
+    }
+
+    function fitMobileToScreen() {
+      const s = Math.max(viewW / WORLD_W, viewH / WORLD_H);
+      baseFitScale = s;
+      cam.scale = s;
+      cam.x = (viewW - WORLD_W * s) / 2;
+      cam.y = (viewH - WORLD_H * s) / 2;
+      initializedCam = true;
+    }
+
+    function getLaptopTransform() {
+      const s = Math.min(viewW / WORLD_W, viewH / WORLD_H);
+      return {
+        scale: s,
+        x: (viewW - WORLD_W * s) / 2,
+        y: (viewH - WORLD_H * s) / 2
+      };
+    }
+
+    function getViewTransform() {
+      return role === 'view' ? getLaptopTransform() : cam;
+    }
+
+    function resize() {
+      const rect = canvas.getBoundingClientRect();
+      viewW = rect.width || window.innerWidth;
+      viewH = rect.height || window.innerHeight;
+      baseFitScale = Math.max(viewW / WORLD_W, viewH / WORLD_H);
+      // Cap DPR at 2 on mobile to avoid thermal throttling during long sessions
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(viewW * dpr);
+      canvas.height = Math.round(viewH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (!initializedCam) fitMobileToScreen();
+      scheduleRender();
+    }
+
+    window.addEventListener('resize', resize);
+    window.addEventListener('orientationchange', () => setTimeout(resize, 150));
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        pendingDeltaPoints = [];
+        liveStrokes.clear();
+      } else {
+        cacheDirty = true;
+        scheduleRender();
+      }
+    });
+
+    function getCanvasPoint(e) {
+      const rect = canvas.getBoundingClientRect();
+      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+    }
+
+    function screenToWorld(sx, sy) {
+      const t = getViewTransform();
+      return { x: (sx - t.x) / t.scale, y: (sy - t.y) / t.scale };
+    }
+
+    function drawGridOn(targetCtx) {
+      targetCtx.strokeStyle = 'rgba(15, 23, 42, 0.10)';
+      targetCtx.lineWidth = 1;
+      targetCtx.beginPath();
+      for (let x = 0; x <= WORLD_W; x += GRID_STEP) {
+        targetCtx.moveTo(x, 0);
+        targetCtx.lineTo(x, WORLD_H);
+      }
+      for (let y = 0; y <= WORLD_H; y += GRID_STEP) {
+        targetCtx.moveTo(0, y);
+        targetCtx.lineTo(WORLD_W, y);
+      }
+      targetCtx.stroke();
+    }
+
+    function tracePathOn(targetCtx, points) {
+      if (!points || points.length < 2) return;
+      targetCtx.beginPath();
+      targetCtx.moveTo(points[0].x, points[0].y);
+      if (points.length === 2) {
+        targetCtx.lineTo(points[1].x, points[1].y);
+        return;
+      }
+      for (let i = 1; i < points.length - 1; i++) {
+        const xc = (points[i].x + points[i + 1].x) / 2;
+        const yc = (points[i].y + points[i + 1].y) / 2;
+        targetCtx.quadraticCurveTo(points[i].x, points[i].y, xc, yc);
+      }
+      const last = points[points.length - 1];
+      targetCtx.lineTo(last.x, last.y);
+    }
+
+    function drawCalligraphyOn(targetCtx, points, baseWidth) {
+      if (!points || points.length < 2) return;
+      targetCtx.strokeStyle = '#0f172a';
+      for (let i = 1; i < points.length; i++) {
+        const p0 = points[i - 1];
+        const p1 = points[i];
+        const angle = Math.atan2(p1.y - p0.y, p1.x - p0.x);
+        const nib = Math.max(1.5, baseWidth * (0.4 + 0.9 * Math.abs(Math.sin(angle - Math.PI / 6))));
+        targetCtx.lineWidth = nib;
+        targetCtx.beginPath();
+        targetCtx.moveTo(p0.x, p0.y);
+        targetCtx.lineTo(p1.x, p1.y);
+        targetCtx.stroke();
+      }
+    }
+
+    function drawStrokeOn(targetCtx, st, alphaOverride = null, allowLiveGlow = true) {
+      if (!st || !st.points || !st.points.length) return;
+      targetCtx.save();
+      targetCtx.lineCap = 'round';
+      targetCtx.lineJoin = 'round';
+
+      const tool = st.tool || 'pencil';
+
+      if (tool === 'laser') {
+        const alpha = alphaOverride !== null ? alphaOverride : 1;
+        targetCtx.strokeStyle = `rgba(250, 204, 21, ${0.88 * alpha})`;
+        if (allowLiveGlow) {
+          targetCtx.shadowColor = `rgba(250, 204, 21, ${0.95 * alpha})`;
+          targetCtx.shadowBlur = 14;
+        }
+        targetCtx.lineWidth = st.width;
+        tracePathOn(targetCtx, st.points);
+        targetCtx.stroke();
+
+        targetCtx.shadowBlur = 0;
+        targetCtx.strokeStyle = `rgba(254, 240, 138, ${0.98 * alpha})`;
+        targetCtx.lineWidth = Math.max(2, st.width * 0.44);
+        tracePathOn(targetCtx, st.points);
+        targetCtx.stroke();
+      } else if (tool === 'pencil') {
+        targetCtx.strokeStyle = '#334155';
+        targetCtx.globalAlpha = 0.72;
+        targetCtx.lineWidth = st.width;
+        tracePathOn(targetCtx, st.points);
+        targetCtx.stroke();
+      } else if (tool === 'fountain') {
+        targetCtx.strokeStyle = '#0f172a';
+        targetCtx.globalAlpha = 0.95;
+        targetCtx.lineWidth = st.width * 1.15;
+        tracePathOn(targetCtx, st.points);
+        targetCtx.stroke();
+      } else if (tool === 'marker') {
+        targetCtx.strokeStyle = '#f59e0b';
+        targetCtx.globalAlpha = 0.34;
+        targetCtx.lineWidth = st.width * 3.4;
+        tracePathOn(targetCtx, st.points);
+        targetCtx.stroke();
+      } else if (tool === 'neon') {
+        // Baked multi-pass glow for static strokes; live glow only on active stroke
+        targetCtx.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+        targetCtx.lineWidth = st.width * 3.2;
+        tracePathOn(targetCtx, st.points);
+        targetCtx.stroke();
+
+        targetCtx.strokeStyle = '#06b6d4';
+        if (allowLiveGlow) {
+          targetCtx.shadowColor = '#38bdf8';
+          targetCtx.shadowBlur = 12;
+        }
+        targetCtx.lineWidth = st.width * 1.2;
+        tracePathOn(targetCtx, st.points);
+        targetCtx.stroke();
+
+        targetCtx.shadowBlur = 0;
+        targetCtx.strokeStyle = '#e0f2fe';
+        targetCtx.lineWidth = Math.max(1.5, st.width * 0.42);
+        tracePathOn(targetCtx, st.points);
+        targetCtx.stroke();
+      } else if (tool === 'chalk') {
+        targetCtx.strokeStyle = '#475569';
+        targetCtx.globalAlpha = 0.48;
+        targetCtx.setLineDash([4, 3]);
+        targetCtx.lineWidth = st.width * 1.7;
+        tracePathOn(targetCtx, st.points);
+        targetCtx.stroke();
+      } else if (tool === 'charcoal') {
+        targetCtx.strokeStyle = '#111827';
+        targetCtx.globalAlpha = 0.85;
+        targetCtx.lineWidth = st.width * 2.1;
+        tracePathOn(targetCtx, st.points);
+        targetCtx.stroke();
+      } else if (tool === 'calligraphy') {
+        drawCalligraphyOn(targetCtx, st.points, st.width);
+      } else if (tool === 'dashed') {
+        targetCtx.strokeStyle = '#0f172a';
+        targetCtx.setLineDash([14, 10]);
+        targetCtx.lineWidth = st.width;
+        tracePathOn(targetCtx, st.points);
+        targetCtx.stroke();
+      } else if (tool === 'dotted') {
+        targetCtx.strokeStyle = '#0f172a';
+        targetCtx.setLineDash([2, 11]);
+        targetCtx.lineWidth = st.width * 1.3;
+        tracePathOn(targetCtx, st.points);
+        targetCtx.stroke();
+      } else {
+        targetCtx.strokeStyle = '#0f172a';
+        targetCtx.globalAlpha = 1;
+        targetCtx.lineWidth = st.width;
+        tracePathOn(targetCtx, st.points);
+        targetCtx.stroke();
+      }
+      targetCtx.restore();
+    }
+
+    function rebuildCache() {
+      cacheCtx.fillStyle = '#ffffff';
+      cacheCtx.fillRect(0, 0, WORLD_W, WORLD_H);
+      drawGridOn(cacheCtx);
+      getStrokes().forEach((s) => drawStrokeOn(cacheCtx, s, null, false));
+      cacheDirty = false;
+    }
+
+    function bakeStrokeToCache(stroke) {
+      if (cacheDirty) {
+        rebuildCache();
+        return;
+      }
+      drawStrokeOn(cacheCtx, stroke, null, false);
+    }
+
+    function ensureLaserAnim() {
+      if (laserRafId) return;
+      function tick() {
+        const now = performance.now();
+        laserStrokes = laserStrokes.filter((s) => now - s.createdAt < LASER_DURATION_MS);
+        renderNow();
+        if (laserStrokes.length > 0) {
+          laserRafId = requestAnimationFrame(tick);
+        } else {
+          laserRafId = 0;
+        }
+      }
+      laserRafId = requestAnimationFrame(tick);
+    }
+
+    function scheduleRender() {
+      if (rafRenderQueued) return;
+      rafRenderQueued = true;
+      requestAnimationFrame(() => {
+        rafRenderQueued = false;
+        renderNow();
+      });
+    }
+
+    function renderNow() {
+      if (cacheDirty) rebuildCache();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      const t = getViewTransform();
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      ctx.scale(t.scale, t.scale);
+
+      ctx.drawImage(cacheCanvas, 0, 0);
+
+      liveStrokes.forEach((s) => drawStrokeOn(ctx, s, null, false));
+
+      const now = performance.now();
+      laserStrokes.forEach((s) => {
+        const elapsed = now - s.createdAt;
+        const progress = elapsed / LASER_DURATION_MS;
+        const alpha = progress < 0.55 ? 1 : Math.max(0, 1 - (progress - 0.55) / 0.45);
+        drawStrokeOn(ctx, s, alpha, true);
+      });
+
+      if (currentStroke) drawStrokeOn(ctx, currentStroke, null, true);
+
+      ctx.restore();
+    }
+
+    function getZoomCompensation() {
+      if (role !== 'draw' || !baseFitScale) return 1;
+      const zoomRatio = cam.scale / baseFitScale;
+      return zoomRatio > 1 ? 1 / Math.pow(zoomRatio, 0.72) : 1;
+    }
+
+    function getStrokeWidth(pressure) {
+      const p = pressure && pressure > 0 ? pressure : 0.6;
+      const comp = getZoomCompensation();
+      if (penType === 'pencil') return Math.max(1.5, p * 4.5 * comp);
+      if (penType === 'marker') return Math.max(3.5, p * 7.5 * comp);
+      if (penType === 'laser') return Math.max(7, p * 18 * comp);
+      return Math.max(1.3, p * 3.4 * comp);
+    }
+
+    function simplifyPoints(points, minDist = 1.6) {
+      if (!points || points.length <= 2) return points;
+      const out = [points[0]];
+      let last = points[0];
+      for (let i = 1; i < points.length - 1; i++) {
+        const pt = points[i];
+        if (Math.hypot(pt.x - last.x, pt.y - last.y) >= minDist) {
+          out.push(pt);
+          last = pt;
+        }
+      }
+      out.push(points[points.length - 1]);
+      return out;
+    }
+
+    function dist(a, b) { return Math.hypot(b.x - a.x, b.y - a.y); }
+    function mid(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (role !== 'draw') return;
+      penMenu.classList.remove('open');
+      canvas.setPointerCapture(e.pointerId);
+      const cp = getCanvasPoint(e);
+      activePointers.set(e.pointerId, { x: cp.x, y: cp.y });
+
+      if (activePointers.size === 2) {
+        currentStroke = null;
+        pendingDeltaPoints = [];
+        const pts = Array.from(activePointers.values());
+        pinchStart = {
+          d: Math.max(10, dist(pts[0], pts[1])),
+          m: mid(pts[0], pts[1]),
+          x: cam.x,
+          y: cam.y,
+          scale: cam.scale
+        };
+        return;
+      }
+      if (activePointers.size > 2) return;
+
+      const startPt = screenToWorld(cp.x, cp.y);
+      currentStroke = {
+        tool: penType,
+        width: getStrokeWidth(e.pressure),
+        points: [startPt]
+      };
+      pendingDeltaPoints = [startPt];
+      lastDeltaEmit = performance.now();
+      scheduleRender();
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (role !== 'draw') return;
+      const cp = getCanvasPoint(e);
+      if (activePointers.has(e.pointerId)) activePointers.set(e.pointerId, { x: cp.x, y: cp.y });
+
+      if (activePointers.size === 2 && pinchStart) {
+        const pts = Array.from(activePointers.values());
+        const d = Math.max(10, dist(pts[0], pts[1]));
+        const m = mid(pts[0], pts[1]);
+        const newScale = Math.min(7, Math.max(0.25, pinchStart.scale * (d / pinchStart.d)));
+        const wx = (pinchStart.m.x - pinchStart.x) / pinchStart.scale;
+        const wy = (pinchStart.m.y - pinchStart.y) / pinchStart.scale;
+        cam.scale = newScale;
+        cam.x = m.x - wx * newScale;
+        cam.y = m.y - wy * newScale;
+        scheduleRender();
+        return;
+      }
+
+      if (!currentStroke) return;
+      const pt = screenToWorld(cp.x, cp.y);
+      const prev = currentStroke.points[currentStroke.points.length - 1];
+      if (prev && Math.hypot(pt.x - prev.x, pt.y - prev.y) < 1.1) return;
+
+      currentStroke.points.push(pt);
+      pendingDeltaPoints.push(pt);
+
+      const now = performance.now();
+      if (now - lastDeltaEmit > 28 && pendingDeltaPoints.length > 0) {
+        lastDeltaEmit = now;
+        sendSync({
+          type: 'stroke_delta',
+          strokeId,
+          tool: currentStroke.tool,
+          width: currentStroke.width,
+          points: pendingDeltaPoints
+        });
+        pendingDeltaPoints = [];
+      }
+      scheduleRender();
+    });
+
+    function finishPointer(e) {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size < 2) pinchStart = null;
+      if (!currentStroke) return;
+
+      currentStroke.points = simplifyPoints(currentStroke.points, 1.5);
+
+      if (currentStroke.tool === 'laser') {
+        laserStrokes.push({ ...currentStroke, createdAt: performance.now() });
+        sendSync({ type: 'stroke', strokeId, stroke: currentStroke });
+        ensureLaserAnim();
+      } else {
+        getStrokes().push(currentStroke);
+        redoStacks[currentPageIndex] = [];
+        updateUndoRedoUI();
+        bakeStrokeToCache(currentStroke);
+        sendSync({ type: 'stroke', strokeId, stroke: currentStroke });
+      }
+      currentStroke = null;
+      pendingDeltaPoints = [];
+      scheduleRender();
+    }
+
+    canvas.addEventListener('pointerup', finishPointer);
+    canvas.addEventListener('pointercancel', finishPointer);
+
+    canvas.addEventListener('wheel', (e) => {
+      if (role !== 'draw') return;
+      e.preventDefault();
+      const cp = getCanvasPoint(e);
+      const f = e.deltaY < 0 ? 1.12 : 0.89;
+      const newScale = Math.min(7, Math.max(0.25, cam.scale * f));
+      const ratio = newScale / cam.scale;
+      cam.x = cp.x - (cp.x - cam.x) * ratio;
+      cam.y = cp.y - (cp.y - cam.y) * ratio;
+      cam.scale = newScale;
+      scheduleRender();
+    }, { passive: false });
+
+    resize();
+    updateUndoRedoUI();
+    connectWS();
+  </script>
+<script src="pdf-tools.js"></script>
+</body>
+</html>
