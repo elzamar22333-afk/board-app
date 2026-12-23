@@ -143,8 +143,33 @@ wss.on('connection', (ws, request) => {
         schedulePersist();
         broadcast(msg, ws);
       } else if (msg.type === 'sync_pages') {
-        pages = Array.isArray(msg.pages) && msg.pages.length ? msg.pages : [[]];
-        pageIndex = Math.min(Math.max(0, msg.pageIndex || 0), pages.length - 1);
+        const incomingPages = Array.isArray(msg.pages) && msg.pages.length ? msg.pages : [[]];
+        const incomingPageIndex = Math.min(Math.max(0, msg.pageIndex || 0), incomingPages.length - 1);
+
+        // Keep a recoverable copy before a reconnect snapshot can replace server state.
+        // This protects the last persisted desktop state if the drawing device is stale.
+        const currentSnapshot = JSON.stringify({ version: 1, pages, pageIndex, snippets, viewport: latestViewport });
+        const incomingSnapshot = JSON.stringify({ version: 1, pages: incomingPages, pageIndex: incomingPageIndex, snippets, viewport: latestViewport });
+        if (currentSnapshot !== incomingSnapshot && pages.some(page => Array.isArray(page) && page.length)) {
+          try {
+            fs.mkdirSync(DATA_DIR, { recursive: true });
+            const backupName = 'board-state-before-sync-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+            fs.writeFileSync(path.join(DATA_DIR, backupName), currentSnapshot, { encoding: 'utf8', flag: 'wx' });
+            const backups = fs.readdirSync(DATA_DIR)
+              .filter(name => /^board-state-before-sync-.*\\.json$/.test(name))
+              .sort()
+              .reverse();
+            backups.slice(5).forEach(name => {
+              try { fs.unlinkSync(path.join(DATA_DIR, name)); } catch (_) {}
+            });
+          } catch (error) {
+            console.error('Could not create pre-sync recovery snapshot:', error.message);
+            ws.send(JSON.stringify({ type: 'sync_recovery_warning', message: 'Could not back up the previous board state; sync was cancelled to protect it.' }));
+            return;
+          }
+        }
+        pages = incomingPages;
+        pageIndex = incomingPageIndex;
         schedulePersist();
         broadcast({ type: 'sync_pages', pages, pageIndex }, ws);
       } else if (msg.type === 'snippet_update') {
