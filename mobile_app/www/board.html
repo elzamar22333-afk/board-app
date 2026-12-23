@@ -1017,8 +1017,11 @@
         const d = dist(first, points[i]);
         if (d > farthestDistance) { farthestDistance = d; farthestIndex = i; }
       }
-      const openForPolygon = points.slice(farthestIndex).concat(points.slice(0, farthestIndex + 1));
-      const corners = simplifyPolygon(openForPolygon, Math.max(5, Math.min(dx,dy)*0.08));
+      const epsilon = Math.max(5, Math.min(dx,dy)*0.08);
+      const arcOne = simplifyPolygon(points.slice(0, farthestIndex + 1), epsilon);
+      const arcTwoRaw = points.slice(farthestIndex).concat([points[0]]);
+      const arcTwo = simplifyPolygon(arcTwoRaw, epsilon);
+      const corners = arcOne.slice(0, -1).concat(arcTwo.slice(0, -1));
       if (corners.length === 3 || (corners.length === 4 && dist(corners[0],corners[3]) < 24)) {
         const vertices = corners.length === 4 ? corners.slice(0,3) : corners;
         return vertices.concat([vertices[0]]);
