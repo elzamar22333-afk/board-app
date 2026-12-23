@@ -961,6 +961,34 @@
         tracePathOn(targetCtx, st.points);
         targetCtx.stroke();
       }
+      if (Array.isArray(st.axisDecorations) && st.axisDecorations.length) {
+        targetCtx.save();
+        targetCtx.strokeStyle = st.axisLabelColor || '#0f172a';
+        targetCtx.fillStyle = st.axisLabelColor || '#0f172a';
+        targetCtx.lineWidth = 2.2;
+        targetCtx.setLineDash([]);
+        st.axisDecorations.forEach(d => {
+          if (d.type === 'ticks') {
+            const dx=d.b.x-d.a.x, dy=d.b.y-d.a.y, len=Math.hypot(dx,dy)||1;
+            const nx=-dy/len, ny=dx/len;
+            for(let k=1;k<=8;k++) {
+              const t=k/9, x=d.a.x+dx*t, y=d.a.y+dy*t;
+              targetCtx.beginPath();
+              targetCtx.moveTo(x-nx*7,y-ny*7);
+              targetCtx.lineTo(x+nx*7,y+ny*7);
+              targetCtx.stroke();
+            }
+          } else if (d.type === 'arrow') {
+            const a=d.a,b=d.b, angle=Math.atan2(b.y-a.y,b.x-a.x), size=13;
+            targetCtx.beginPath();
+            targetCtx.moveTo(b.x-size*Math.cos(angle-0.48),b.y-size*Math.sin(angle-0.48));
+            targetCtx.lineTo(b.x,b.y);
+            targetCtx.lineTo(b.x-size*Math.cos(angle+0.48),b.y-size*Math.sin(angle+0.48));
+            targetCtx.stroke();
+          }
+        });
+        targetCtx.restore();
+      }
       if (Array.isArray(st.axisLabels) && st.axisLabels.length) {
         targetCtx.save();
         targetCtx.setLineDash([]);
@@ -1391,10 +1419,18 @@
           const xEnd=h.a.x>h.b.x?h.a:h.b;
           const yEnd=v.a.y<v.b.y?v.a:v.b;
           horizontal.stroke.axisLabels=[
-            {text:'x',x:xEnd.x+17,y:xEnd.y+2},
+            {text:'x',x:xEnd.x+22,y:xEnd.y+2},
             {text:'O',x:cross.x-17,y:cross.y+19}
           ];
-          vertical.stroke.axisLabels=[{text:'y',x:yEnd.x+2,y:yEnd.y-18}];
+          vertical.stroke.axisLabels=[{text:'y',x:yEnd.x+2,y:yEnd.y-22}];
+          horizontal.stroke.axisDecorations=[
+            {type:'ticks',a:h.a,b:h.b},
+            {type:'arrow',a:h.a,b:xEnd}
+          ];
+          vertical.stroke.axisDecorations=[
+            {type:'ticks',a:v.a,b:v.b},
+            {type:'arrow',a:v.a,b:yEnd}
+          ];
           horizontal.stroke.axisLabelColor=vertical.stroke.axisLabelColor='#0f172a';
           return true;
         }
