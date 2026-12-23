@@ -15,6 +15,10 @@ window.addEventListener('DOMContentLoaded', () => {
     font: 'bold 22px Arial', lineHeight: '20px', cursor: 'pointer',
     boxShadow: '0 2px 8px #0003'
   });
-  button.addEventListener('click', () => window.plbWindowControls.minimize());
+  button.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    window.plbWindowControls.minimize();
+  });
   document.body.appendChild(button);
 });
