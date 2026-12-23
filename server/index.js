@@ -23,6 +23,7 @@ let pages = [[]];
 let pageIndex = 0;
 let snippets = [];
 let latestViewport = null;
+let stateRevision = 0;
 let persistTimer = null;
 
 function loadBoardState() {
@@ -32,6 +33,7 @@ function loadBoardState() {
     pages = saved.pages.map(page => Array.isArray(page) ? page : []);
     pageIndex = Math.min(Math.max(0, Number.isInteger(saved.pageIndex) ? saved.pageIndex : 0), pages.length - 1);
     snippets = Array.isArray(saved.snippets) ? saved.snippets : [];
+    stateRevision = Number.isSafeInteger(saved.stateRevision) && saved.stateRevision >= 0 ? saved.stateRevision : 0;
     const v = saved.viewport;
     latestViewport = v && Number.isFinite(v.scale) && v.scale > 0 &&
       Number.isFinite(v.centerX) && Number.isFinite(v.centerY)
@@ -45,7 +47,7 @@ function loadBoardState() {
 function persistNow() {
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = null;
-  const snapshot = JSON.stringify({ version: 1, pages, pageIndex, snippets, viewport: latestViewport });
+  const snapshot = JSON.stringify({ version: 1, stateRevision, pages, pageIndex, snippets, viewport: latestViewport });
   const tempFile = STATE_FILE + '.tmp';
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -117,7 +119,7 @@ wss.on('connection', (ws, request) => {
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
   ws.on('error', (err) => console.error('WebSocket client error:', err.message));
-  ws.send(JSON.stringify({ type: 'init', pages, pageIndex, snippets, viewport: latestViewport }));
+  ws.send(JSON.stringify({ type: 'init', pages, pageIndex, snippets, viewport: latestViewport, revision: stateRevision }));
   ws.on('message', (raw) => {
     try {
       const msg = JSON.parse(raw.toString());
@@ -125,9 +127,9 @@ wss.on('connection', (ws, request) => {
         if (!msg.stroke || msg.stroke.tool !== 'laser') {
           if (!pages[pageIndex]) pages[pageIndex] = [];
           pages[pageIndex].push(msg.stroke);
-          schedulePersist();
+          markPageStateChanged(ws);
         }
-        broadcast(msg, ws);
+        broadcast({ ...msg, revision: stateRevision }, ws);
       } else if (msg.type === 'stroke_delta' || msg.type === 'stroke_point') {
         broadcast(msg, ws);
       } else if (msg.type === 'viewport') {
@@ -140,9 +142,13 @@ wss.on('connection', (ws, request) => {
         }
       } else if (msg.type === 'sync') {
         pages[pageIndex] = Array.isArray(msg.strokes) ? msg.strokes : [];
-        schedulePersist();
-        broadcast(msg, ws);
+        markPageStateChanged(ws);
+        broadcast({ ...msg, revision: stateRevision }, ws);
       } else if (msg.type === 'sync_pages') {
+        if (!Number.isSafeInteger(msg.baseRevision) || msg.baseRevision !== stateRevision) {
+          ws.send(JSON.stringify({ type: 'sync_conflict', revision: stateRevision, pages, pageIndex, message: 'Server board changed since the phone last synchronized. Local drawing was kept; no overwrite was made.' }));
+          return;
+        }
         const incomingPages = Array.isArray(msg.pages) && msg.pages.length ? msg.pages : [[]];
         const incomingPageIndex = Math.min(Math.max(0, msg.pageIndex || 0), incomingPages.length - 1);
 
@@ -170,8 +176,8 @@ wss.on('connection', (ws, request) => {
         }
         pages = incomingPages;
         pageIndex = incomingPageIndex;
-        schedulePersist();
-        broadcast({ type: 'sync_pages', pages, pageIndex }, ws);
+        markPageStateChanged(ws);
+        broadcast({ type: 'sync_pages', pages, pageIndex, revision: stateRevision }, ws);
       } else if (msg.type === 'snippet_update') {
         if (msg.snippet && msg.snippet.id) {
           const i = snippets.findIndex(x => x.id === msg.snippet.id);
@@ -189,8 +195,8 @@ wss.on('connection', (ws, request) => {
         broadcast(msg, ws);
       } else if (msg.type === 'clear') {
         pages[pageIndex] = [];
-        schedulePersist();
-        broadcast(msg, ws);
+        markPageStateChanged(ws);
+        broadcast({ ...msg, revision: stateRevision }, ws);
       }
     } catch (_) {}
   });
@@ -209,6 +215,14 @@ server.on('upgrade', (request) => {
   console.log('WebSocket upgrade request:', request.url || '/', request.headers.host || '');
 });
 server.on('clientError', (err) => console.error('HTTP client error:', err.message));
+
+function markPageStateChanged(ws) {
+  stateRevision += 1;
+  schedulePersist();
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'state_revision', revision: stateRevision }));
+  }
+}
 
 function broadcast(data, excludeWs = null) {
   const payload = JSON.stringify(data);
