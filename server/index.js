@@ -16,11 +16,50 @@ const candidatePaths = [
   path.join(process.resourcesPath || __dirname, 'mobile_app', 'www', 'board.html')
 ];
 const BOARD_FILE = candidatePaths.find((p) => fs.existsSync(p)) || candidatePaths[0];
+const DATA_DIR = process.env.BOARD_DATA_DIR || path.join(os.homedir(), '.pure-lecture-board');
+const STATE_FILE = path.join(DATA_DIR, 'board-state.json');
 
 let pages = [[]];
 let pageIndex = 0;
 let snippets = [];
 let latestViewport = null;
+let persistTimer = null;
+
+function loadBoardState() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+    if (!saved || saved.version !== 1 || !Array.isArray(saved.pages) || !saved.pages.length) return;
+    pages = saved.pages.map(page => Array.isArray(page) ? page : []);
+    pageIndex = Math.min(Math.max(0, Number.isInteger(saved.pageIndex) ? saved.pageIndex : 0), pages.length - 1);
+    snippets = Array.isArray(saved.snippets) ? saved.snippets : [];
+    const v = saved.viewport;
+    latestViewport = v && Number.isFinite(v.scale) && v.scale > 0 &&
+      Number.isFinite(v.centerX) && Number.isFinite(v.centerY)
+      ? { scale: v.scale, centerX: v.centerX, centerY: v.centerY } : null;
+    console.log('Board state restored from disk.');
+  } catch (error) {
+    if (error.code !== 'ENOENT') console.error('Could not load saved board state:', error.message);
+  }
+}
+
+function schedulePersist() {
+  if (persistTimer) clearTimeout(persistTimer);
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    const snapshot = JSON.stringify({ version: 1, pages, pageIndex, snippets, viewport: latestViewport });
+    const tempFile = STATE_FILE + '.tmp';
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+      fs.writeFileSync(tempFile, snapshot, 'utf8');
+      fs.renameSync(tempFile, STATE_FILE);
+    } catch (error) {
+      console.error('Could not save board state:', error.message);
+      try { if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile); } catch (_) {}
+    }
+  }, 180);
+}
+
+loadBoardState();
 
 const server = http.createServer((req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
@@ -74,6 +113,7 @@ wss.on('connection', (ws, request) => {
         if (!msg.stroke || msg.stroke.tool !== 'laser') {
           if (!pages[pageIndex]) pages[pageIndex] = [];
           pages[pageIndex].push(msg.stroke);
+          schedulePersist();
         }
         broadcast(msg, ws);
       } else if (msg.type === 'stroke_delta' || msg.type === 'stroke_point') {
@@ -83,29 +123,36 @@ wss.on('connection', (ws, request) => {
         if (v && Number.isFinite(v.scale) && v.scale > 0 &&
             Number.isFinite(v.centerX) && Number.isFinite(v.centerY)) {
           latestViewport = { scale: v.scale, centerX: v.centerX, centerY: v.centerY };
+          schedulePersist();
           broadcast({ type: 'viewport', viewport: latestViewport }, ws);
         }
       } else if (msg.type === 'sync') {
         pages[pageIndex] = Array.isArray(msg.strokes) ? msg.strokes : [];
+        schedulePersist();
         broadcast(msg, ws);
       } else if (msg.type === 'sync_pages') {
         pages = Array.isArray(msg.pages) && msg.pages.length ? msg.pages : [[]];
         pageIndex = Math.min(Math.max(0, msg.pageIndex || 0), pages.length - 1);
+        schedulePersist();
         broadcast({ type: 'sync_pages', pages, pageIndex }, ws);
       } else if (msg.type === 'snippet_update') {
         if (msg.snippet && msg.snippet.id) {
           const i = snippets.findIndex(x => x.id === msg.snippet.id);
           if (i >= 0) snippets[i] = msg.snippet; else snippets.push(msg.snippet);
+          schedulePersist();
         }
         broadcast(msg, ws);
       } else if (msg.type === 'snippet_delete') {
         snippets = snippets.filter(x => x.id !== msg.id);
+        schedulePersist();
         broadcast(msg, ws);
       } else if (msg.type === 'snippets_sync') {
         snippets = Array.isArray(msg.snippets) ? msg.snippets : [];
+        schedulePersist();
         broadcast(msg, ws);
       } else if (msg.type === 'clear') {
         pages[pageIndex] = [];
+        schedulePersist();
         broadcast(msg, ws);
       }
     } catch (_) {}
