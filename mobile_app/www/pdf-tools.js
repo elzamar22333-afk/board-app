@@ -11,6 +11,8 @@
   const style = document.createElement('style');
   style.textContent = `
     #plb-pdf-tools{position:fixed;z-index:10000;top:104px;left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center;padding:7px;background:#fffffff2;border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 5px 20px #0002;font:12px system-ui;direction:rtl;max-width:98vw}
+    #plb-pdf-tools.plb-pdf-in-pen-menu{position:static;inset:auto;transform:none;display:flex;flex-wrap:wrap;justify-content:flex-start;max-width:min(82vw,340px);padding:5px;margin-top:4px;box-shadow:none;border-radius:10px;background:#f8fafc}
+    #plb-pdf-tools.plb-pdf-in-pen-menu #plb-snippet-controls{max-width:100%;flex-wrap:wrap}
     #plb-pdf-tools button,#plb-pdf-tools label{border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#0f172a;padding:7px 10px;white-space:nowrap;cursor:pointer}
     #plb-pdf-tools button:disabled{opacity:.4}
     #plb-pdf-stage{display:none;position:fixed;z-index:9998;inset:150px 10px 10px;background:#111827ee;border-radius:14px;padding:10px;overflow:auto;touch-action:pan-x pan-y}
@@ -31,7 +33,13 @@
   if(displayRole) document.body.classList.add('plb-display-role');
   const toolbar=document.createElement('div'); toolbar.id='plb-pdf-tools';
   toolbar.innerHTML='<label for="plb-pdf-file">📄 فتح PDF</label><input id="plb-pdf-file" type="file" accept="application/pdf,.pdf" hidden><button id="plb-pdf-prev" disabled>السابق</button><span id="plb-pdf-page">— / —</span><button id="plb-pdf-next" disabled>التالي</button><button id="plb-pdf-crop" disabled>✂ قص جزء</button><button id="plb-pdf-close" disabled>إغلاق</button><div id="plb-snippet-controls" aria-label="إدارة القصاصات"></div>';
-  document.body.appendChild(toolbar);
+  const penMenu = document.getElementById('pen-menu');
+  if (penMenu) {
+    toolbar.classList.add('plb-pdf-in-pen-menu');
+    penMenu.appendChild(toolbar);
+  } else {
+    document.body.appendChild(toolbar);
+  }
   const stage=document.createElement('div');stage.id='plb-pdf-stage';stage.innerHTML='<div id="plb-pdf-wrap"><canvas id="plb-pdf-canvas"></canvas><canvas id="plb-pdf-select"></canvas></div>';document.body.appendChild(stage);
   const file=toolbar.querySelector('#plb-pdf-file'),prev=toolbar.querySelector('#plb-pdf-prev'),next=toolbar.querySelector('#plb-pdf-next'),pageLabel=toolbar.querySelector('#plb-pdf-page'),crop=toolbar.querySelector('#plb-pdf-crop'),close=toolbar.querySelector('#plb-pdf-close');
   const pageCanvas=stage.querySelector('#plb-pdf-canvas'),select=stage.querySelector('#plb-pdf-select'),pctx=pageCanvas.getContext('2d'),sctx=select.getContext('2d');
