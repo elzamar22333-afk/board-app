@@ -20,6 +20,7 @@ const BOARD_FILE = candidatePaths.find((p) => fs.existsSync(p)) || candidatePath
 let pages = [[]];
 let pageIndex = 0;
 let snippets = [];
+let latestViewport = null;
 
 const server = http.createServer((req, res) => {
   const urlPath = (req.url || '/').split('?')[0];
@@ -65,7 +66,7 @@ wss.on('connection', (ws, request) => {
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
   ws.on('error', (err) => console.error('WebSocket client error:', err.message));
-  ws.send(JSON.stringify({ type: 'init', pages, pageIndex, snippets }));
+  ws.send(JSON.stringify({ type: 'init', pages, pageIndex, snippets, viewport: latestViewport }));
   ws.on('message', (raw) => {
     try {
       const msg = JSON.parse(raw.toString());
@@ -77,6 +78,13 @@ wss.on('connection', (ws, request) => {
         broadcast(msg, ws);
       } else if (msg.type === 'stroke_delta' || msg.type === 'stroke_point') {
         broadcast(msg, ws);
+      } else if (msg.type === 'viewport') {
+        const v = msg.viewport;
+        if (v && Number.isFinite(v.scale) && v.scale > 0 &&
+            Number.isFinite(v.centerX) && Number.isFinite(v.centerY)) {
+          latestViewport = { scale: v.scale, centerX: v.centerX, centerY: v.centerY };
+          broadcast({ type: 'viewport', viewport: latestViewport }, ws);
+        }
       } else if (msg.type === 'sync') {
         pages[pageIndex] = Array.isArray(msg.strokes) ? msg.strokes : [];
         broadcast(msg, ws);
