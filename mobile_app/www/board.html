@@ -960,6 +960,65 @@
     function dist(a, b) { return Math.hypot(b.x - a.x, b.y - a.y); }
     function mid(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
 
+    let shapeIdleTimer = null;
+    let shapePreviewSent = false;
+    function simplifyPolygon(points, epsilon) {
+      if (points.length <= 2) return points.slice();
+      const first = points[0], last = points[points.length - 1];
+      let maxDistance = 0, index = 0;
+      const dx = last.x - first.x, dy = last.y - first.y;
+      const length = Math.hypot(dx, dy) || 1;
+      for (let i = 1; i < points.length - 1; i++) {
+        const d = Math.abs(dy * points[i].x - dx * points[i].y + last.x * first.y - last.y * first.x) / length;
+        if (d > maxDistance) { maxDistance = d; index = i; }
+      }
+      if (maxDistance > epsilon) {
+        const left = simplifyPolygon(points.slice(0, index + 1), epsilon);
+        const right = simplifyPolygon(points.slice(index), epsilon);
+        return left.slice(0, -1).concat(right);
+      }
+      return [first, last];
+    }
+    function recognizeShape(raw) {
+      if (!raw || raw.length < 8) return null;
+      const points = simplifyPoints(raw, 2.5);
+      const first = points[0], last = points[points.length - 1];
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, pathLength = 0;
+      for (let i = 0; i < points.length; i++) {
+        const p = points[i];
+        minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+        minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+        if (i) pathLength += dist(points[i - 1], p);
+      }
+      const dx = maxX - minX, dy = maxY - minY;
+      const direct = dist(first, last);
+      const closed = direct < Math.max(18, pathLength * 0.22);
+      if (!closed && direct > 18) {
+        const angle = Math.atan2(last.y - first.y, last.x - first.x);
+        const deviation = Math.min(Math.abs(angle), Math.abs(Math.PI - Math.abs(angle)));
+        const verticalDeviation = Math.abs(Math.PI / 2 - Math.abs(angle));
+        if (deviation < 0.13) return [first, { x: last.x, y: first.y }];
+        if (verticalDeviation < 0.13) return [first, { x: first.x, y: last.y }];
+      }
+      if (!closed || dx < 18 || dy < 18) return null;
+      const cx = points.reduce((v,p)=>v+p.x,0)/points.length;
+      const cy = points.reduce((v,p)=>v+p.y,0)/points.length;
+      const radii = points.map(p=>Math.hypot(p.x-cx,p.y-cy));
+      const radius = radii.reduce((v,r)=>v+r,0)/radii.length;
+      const variance = Math.sqrt(radii.reduce((v,r)=>v+(r-radius)*(r-radius),0)/radii.length) / (radius || 1);
+      if (variance < 0.17 && Math.abs(dx-dy)/Math.max(dx,dy) < 0.28) {
+        return Array.from({length:65},(_,i)=>({x:cx+radius*Math.cos(i*Math.PI*2/64),y:cy+radius*Math.sin(i*Math.PI*2/64)}));
+      }
+      const openForPolygon = points.slice();
+      openForPolygon[openForPolygon.length - 1] = first;
+      const corners = simplifyPolygon(openForPolygon, Math.max(5, Math.min(dx,dy)*0.08));
+      if (corners.length === 3 || (corners.length === 4 && dist(corners[0],corners[3]) < 24)) {
+        const vertices = corners.length === 4 ? corners.slice(0,3) : corners;
+        return vertices.concat([vertices[0]]);
+      }
+      return null;
+    }
+
     canvas.addEventListener('pointerdown', (e) => {
       if (role !== 'draw') return;
       penMenu.classList.remove('open');
@@ -983,6 +1042,8 @@
       if (activePointers.size > 2) return;
 
       const startPt = screenToWorld(cp.x, cp.y);
+      clearTimeout(shapeIdleTimer);
+      shapePreviewSent = false;
       currentStroke = {
         tool: penType,
         width: getStrokeWidth(e.pressure),
@@ -1021,6 +1082,20 @@
 
       currentStroke.rawPoints.push(pt);
       currentStroke.points = currentStroke.rawPoints.slice();
+      if (shapePreviewSent) {
+        shapePreviewSent = false;
+        sendSync({ type: 'stroke_point', strokeId, stroke: { ...currentStroke, rawPoints: undefined } });
+      }
+      clearTimeout(shapeIdleTimer);
+      shapeIdleTimer = setTimeout(() => {
+        if (!currentStroke || currentStroke.rawPoints.length < 8) return;
+        const corrected = recognizeShape(currentStroke.rawPoints);
+        if (!corrected) return;
+        currentStroke.points = corrected;
+        shapePreviewSent = true;
+        sendSync({ type: 'stroke_point', strokeId, stroke: { ...currentStroke, rawPoints: undefined } });
+        scheduleRender();
+      }, 420);
       pendingDeltaPoints.push(pt);
 
       const now = performance.now();
@@ -1039,11 +1114,12 @@
     });
 
     function finishPointer(e) {
+      clearTimeout(shapeIdleTimer);
       activePointers.delete(e.pointerId);
       if (activePointers.size < 2) pinchStart = null;
       if (!currentStroke) return;
 
-      currentStroke.points = simplifyPoints(currentStroke.points, 1.5);
+      currentStroke.points = shapePreviewSent ? currentStroke.points : simplifyPoints(currentStroke.points, 1.5);
 
       if (currentStroke.tool === 'laser') {
         laserStrokes.push({ ...currentStroke, rawPoints: undefined, createdAt: performance.now() });
