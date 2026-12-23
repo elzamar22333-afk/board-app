@@ -17,7 +17,8 @@
     "files": [
       "main.js",
       "package.json",
-      "prepare-build.js"
+      "prepare-build.js",
+      "preload.js"
     ],
     "nsis": {
       "oneClick": false,
