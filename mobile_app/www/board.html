@@ -476,6 +476,25 @@
       } catch (_) {}
     }
 
+    // Native Android UDP discovery hands the desktop host to this callback.
+    // Reuse the same authenticated WebSocket path as QR/manual pairing.
+    window.__PLB_DISCOVERED_HOST = (host) => {
+      if (role !== 'draw') return;
+      const normalized = normalizeWebSocketAddress(host);
+      if (!normalized) return;
+      if (hostOverride === normalized && ws &&
+          (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) return;
+      hostOverride = normalized;
+      manualDisconnect = false;
+      clearTimeout(reconnectTimer);
+      if (ws) { ws.onclose = null; try { ws.close(); } catch (_) {} }
+      ws = null;
+      wsConnected = false;
+      connBadge.textContent = 'تم العثور على الكمبيوتر، جارٍ الاتصال...';
+      connBadge.style.background = 'rgba(37,99,235,0.85)';
+      connectWS();
+    };
+
     connBadge.addEventListener('click', () => {
       if (role !== 'draw') return;
       const entered = window.prompt('أدخل عنوان الكمبيوتر على شبكة Wi-Fi\nمثال: 192.168.1.5 أو 192.168.1.5:3000', hostOverride || '');
