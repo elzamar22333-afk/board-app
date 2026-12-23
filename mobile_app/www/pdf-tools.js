@@ -40,6 +40,7 @@
   } else {
     document.body.appendChild(toolbar);
   }
+  toolbar.addEventListener('click', e => e.stopPropagation());
   const stage=document.createElement('div');stage.id='plb-pdf-stage';stage.innerHTML='<div id="plb-pdf-wrap"><canvas id="plb-pdf-canvas"></canvas><canvas id="plb-pdf-select"></canvas></div>';document.body.appendChild(stage);
   const file=toolbar.querySelector('#plb-pdf-file'),prev=toolbar.querySelector('#plb-pdf-prev'),next=toolbar.querySelector('#plb-pdf-next'),pageLabel=toolbar.querySelector('#plb-pdf-page'),crop=toolbar.querySelector('#plb-pdf-crop'),close=toolbar.querySelector('#plb-pdf-close');
   const pageCanvas=stage.querySelector('#plb-pdf-canvas'),select=stage.querySelector('#plb-pdf-select'),pctx=pageCanvas.getContext('2d'),sctx=select.getContext('2d');
