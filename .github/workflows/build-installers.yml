@@ -52,7 +52,7 @@ jobs:
       - name: Smoke-test NSIS installer on Windows runner
         shell: pwsh
         run: |
-          $installer = Get-ChildItem "desktop_app/dist/*.exe" | Select-Object -First 1
+          $installer = Get-ChildItem "desktop_app/dist/*Setup*.exe" | Select-Object -First 1
           if (-not $installer) { throw "NSIS installer was not generated." }
           $installDir = Join-Path $env:RUNNER_TEMP "PureLectureBoardSmokeTest"
           $process = Start-Process -FilePath $installer.FullName -ArgumentList @("/S", "/D=$installDir") -Wait -PassThru
