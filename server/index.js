@@ -127,7 +127,9 @@ function broadcast(data, excludeWs = null) {
 function getLocalIPs() {
   const nets = os.networkInterfaces(), ips = [];
   for (const entries of Object.values(nets)) for (const net of entries || [])
-    if (net.family === 'IPv4' && !net.internal) ips.push(net.address);
+    if (net.family === 'IPv4' && !net.internal && !net.address.startsWith('169.254.')) ips.push(net.address);
+  const score = (ip) => ip.startsWith('192.168.') ? 0 : (ip.startsWith('10.') || /^172\.(1[6-9]|2[0-9]|3[01])\./.test(ip)) ? 1 : 2;
+  ips.sort((a, b) => score(a) - score(b));
   return ips.length ? ips : ['localhost'];
 }
 const discovery = dgram.createSocket({ type: 'udp4', reuseAddr: true });
