@@ -1121,6 +1121,7 @@
         cam.scale = newScale;
         cam.x = m.x - wx * newScale;
         cam.y = m.y - wy * newScale;
+        sendViewport();
         scheduleRender();
         return;
       }
