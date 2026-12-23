@@ -46,6 +46,7 @@ async function startServer() {
     env: {
       ...process.env,
       PORT: String(PORT),
+      BOARD_DATA_DIR: path.join(app.getPath('userData'), 'board-data'),
       ELECTRON_RUN_AS_NODE: '1',
       NODE_PATH: path.join(app.getAppPath(), 'node_modules')
     },
