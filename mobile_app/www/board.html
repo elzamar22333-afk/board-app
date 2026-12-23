@@ -476,10 +476,23 @@
           connBadge.textContent = 'متصل بالكمبيوتر';
           connBadge.style.background = 'rgba(22,163,74,0.85)';
         };
-        ws.onerror = () => { wsConnected = false; };
-        ws.onclose = () => {
+        ws.onerror = () => {
           wsConnected = false;
-          connBadge.textContent = role === 'draw' ? 'اضغط لإعادة الاتصال' : 'بانتظار جهاز الكتابة...';
+          if (role === 'draw') {
+            connBadge.textContent = 'تعذر الاتصال بالكمبيوتر؛ تحقق من الشبكة وجدار الحماية';
+            connBadge.style.background = 'rgba(220,38,38,0.85)';
+          }
+        };
+        ws.onclose = (event) => {
+          wsConnected = false;
+          if (role === 'draw') {
+            const detail = event && event.code === 1008
+              ? 'رمز الربط غير صالح؛ أعد عرض QR وامسحه'
+              : 'انقطع الاتصال (' + (event ? event.code : 'غير معروف') + ')؛ جارٍ إعادة المحاولة';
+            connBadge.textContent = detail;
+          } else {
+            connBadge.textContent = 'بانتظار جهاز الكتابة...';
+          }
           connBadge.style.background = 'rgba(220,38,38,0.85)';
           clearTimeout(reconnectTimer);
           reconnectTimer = setTimeout(connectWS, 2500);
