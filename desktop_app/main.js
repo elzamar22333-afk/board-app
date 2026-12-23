@@ -72,11 +72,22 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js')
     }
   });
-  win.on('restore', () => { if (win && !win.isDestroyed()) win.setFullScreen(true); });
+  win.on('restore', () => {
+    if (win && !win.isDestroyed()) setTimeout(() => {
+      if (win && !win.isDestroyed()) win.setFullScreen(true);
+    }, 180);
+  });
   win.loadURL(`http://127.0.0.1:${PORT}/?role=view`);
 }
 
-ipcMain.on('plb-window-minimize', () => { if (win && !win.isDestroyed()) win.minimize(); });
+ipcMain.on('plb-window-minimize', () => {
+  if (!win || win.isDestroyed()) return;
+  // Leave exclusive fullscreen before minimizing; restore returns to fullscreen.
+  win.setFullScreen(false);
+  setTimeout(() => {
+    if (win && !win.isDestroyed()) win.minimize();
+  }, 80);
+});
 
 app.whenReady().then(async () => {
   try {
