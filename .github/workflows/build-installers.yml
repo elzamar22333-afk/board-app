@@ -31,6 +31,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '20'
+      - name: Install PDF rendering assets
+        working-directory: mobile_app
+        run: |
+          npm install --no-audit --no-fund
+          New-Item -ItemType Directory -Force www/vendor | Out-Null
+          Copy-Item node_modules/pdfjs-dist/build/pdf.min.js www/vendor/pdf.min.js
+          Copy-Item node_modules/pdfjs-dist/build/pdf.worker.min.js www/vendor/pdf.worker.min.js
       - name: Install desktop dependencies
         working-directory: desktop_app
         run: npm install --no-audit --no-fund
@@ -107,6 +114,13 @@ jobs:
       - name: Install mobile dependencies
         working-directory: mobile_app
         run: npm install --no-audit --no-fund
+      - name: Copy offline PDF rendering assets
+        working-directory: mobile_app
+        run: |
+          mkdir -p www/vendor
+          cp node_modules/pdfjs-dist/build/pdf.min.js www/vendor/pdf.min.js
+          cp node_modules/pdfjs-dist/build/pdf.worker.min.js www/vendor/pdf.worker.min.js
+          cp www/board.html www/index.html
       - name: Generate Capacitor Android project
         working-directory: mobile_app
         shell: bash
