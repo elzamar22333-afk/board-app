@@ -419,13 +419,17 @@
       scheduleRender();
     });
 
+    let laserButtonTapTimer = null;
     laserBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      penMenu.classList.remove('open');
-      penType = penType === 'laser' ? lastPen : 'laser';
-      syncPenUI();
+      clearTimeout(laserButtonTapTimer);
+      laserButtonTapTimer = setTimeout(() => {
+        penMenu.classList.remove('open');
+        penType = penType === 'laser' ? lastPen : 'laser';
+        syncPenUI();
+        laserButtonTapTimer = null;
+      }, 260);
     });
-    let laserButtonTapTimer = null;
     laserBtn.addEventListener('dblclick', e => {
       e.preventDefault(); e.stopPropagation();
       clearTimeout(laserButtonTapTimer); laserButtonTapTimer = null;
