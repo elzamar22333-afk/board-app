@@ -188,6 +188,7 @@
     </div>
 
     <button class="float-btn" id="laser-btn">⚡ ليزر</button>
+    <button class="float-btn" id="scan-qr-btn">▦ مسح QR</button>
     <button class="float-btn" id="undo-btn" title="رجوع">↶</button>
     <button class="float-btn" id="redo-btn" title="تقدم">↷</button>
   </div>
@@ -233,6 +234,7 @@
     const penOptions = Array.from(penMenu.querySelectorAll('.pen-option'));
     const clearAllBtn = document.getElementById('clear-all-btn');
     const laserBtn = document.getElementById('laser-btn');
+    const scanQrBtn = document.getElementById('scan-qr-btn');
     const undoBtn = document.getElementById('undo-btn');
     const redoBtn = document.getElementById('redo-btn');
     const connBadge = document.getElementById('conn-badge');
@@ -511,22 +513,36 @@
       connectWS();
     };
 
-    connBadge.addEventListener('click', () => {
+    function requestQrScan() {
       if (role !== 'draw') return;
-      const entered = window.prompt('أدخل عنوان الكمبيوتر على شبكة Wi-Fi\nمثال: 192.168.1.5 أو 192.168.1.5:3000', hostOverride || '');
-      if (entered === null) return;
-      const normalized = normalizeWebSocketAddress(entered);
-      if (!normalized) return;
+      if (window.PLBNative && typeof window.PLBNative.scanQr === 'function') {
+        connBadge.textContent = 'وجّه كاميرا التطبيق إلى رمز QR على الكمبيوتر';
+        window.PLBNative.scanQr();
+      } else {
+        connBadge.textContent = 'مسح QR بالكاميرا متاح داخل تطبيق Android';
+      }
+    }
+    if (scanQrBtn) scanQrBtn.addEventListener('click', requestQrScan);
+    connBadge.addEventListener('click', requestQrScan);
+
+    window.__PLB_PAIR_QR = (host, token) => {
+      if (role !== 'draw') return;
+      const normalized = normalizeWebSocketAddress(host);
+      if (!normalized || !token) {
+        connBadge.textContent = 'رمز QR غير صالح';
+        return;
+      }
+      params.set('token', token);
       hostOverride = normalized;
       manualDisconnect = false;
       clearTimeout(reconnectTimer);
-      if (ws) { ws.onclose = null; ws.close(); }
+      if (ws) { ws.onclose = null; try { ws.close(); } catch (_) {} }
       ws = null;
       wsConnected = false;
-      connBadge.textContent = 'جارٍ الاتصال...';
+      connBadge.textContent = 'تم مسح الرمز، جارٍ الاتصال...';
       connBadge.style.background = 'rgba(37,99,235,0.85)';
       connectWS();
-    });
+    };
 
     if (bc) {
       bc.onmessage = (e) => {
