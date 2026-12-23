@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const path = require('path');
 const http = require('http');
 const { spawn } = require('child_process');
@@ -68,11 +68,15 @@ function createWindow() {
     webPreferences: {
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: true
+      sandbox: true,
+      preload: path.join(__dirname, 'preload.js')
     }
   });
+  win.on('restore', () => { if (win && !win.isDestroyed()) win.setFullScreen(true); });
   win.loadURL(`http://127.0.0.1:${PORT}/?role=view`);
 }
+
+ipcMain.on('plb-window-minimize', () => { if (win && !win.isDestroyed()) win.minimize(); });
 
 app.whenReady().then(async () => {
   try {
