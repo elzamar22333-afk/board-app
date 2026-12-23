@@ -1140,13 +1140,13 @@
     function recognizeOpenMathCurve(points, bounds, pathLength, direct) {
       const {minX,maxX,minY,maxY}=bounds;
       const width=maxX-minX, height=maxY-minY;
-      if(width<70 || height<16 || direct<width*0.48 || pathLength/direct>1.75) return null;
+      if(width<70 || height<16 || direct<width*0.48 || pathLength/direct>1.60) return null;
       let increasing=0,decreasing=0;
       for(let i=1;i<points.length;i++) {
         const dx=points[i].x-points[i-1].x;
         if(dx>1) increasing++; else if(dx< -1) decreasing++;
       }
-      if(Math.max(increasing,decreasing) < points.length*0.72) return null;
+      if(Math.max(increasing,decreasing) < points.length*0.82) return null;
       const ordered = increasing>=decreasing ? points.slice().sort((a,b)=>a.x-b.x) : points.slice().sort((a,b)=>b.x-a.x);
       const span=maxX-minX;
       const normalized=ordered.map(p=>({t:(p.x-minX)/span*2-1,y:p.y}));
@@ -1206,10 +1206,10 @@
       return ['pencil','ballpoint','fountain','marker','chalk','charcoal'].includes(tool || 'pencil');
     }
 
-    function recognizeShape(raw) {
+    function recognizeShape(raw, tool = currentStroke && currentStroke.tool) {
       // Smart correction is intentionally limited to permanent drawing tools.
-      // Laser, eraser, and utility tools must always preserve their native behavior.
-      if (!isShapeRecognitionTool(currentStroke && currentStroke.tool)) return null;
+      // Pass the originating tool explicitly so recognition never depends on mutable pointer state.
+      if (!isShapeRecognitionTool(tool)) return null;
       if (!raw || raw.length < 8) return null;
       const points = simplifyPoints(raw, 2.5);
       if (points.length < 3) return null;
@@ -1410,7 +1410,7 @@
       if (isShapeRecognitionTool(currentStroke.tool)) {
         shapeIdleTimer = setTimeout(() => {
         if (!currentStroke || !isShapeRecognitionTool(currentStroke.tool) || currentStroke.rawPoints.length < 8) return;
-        const corrected = recognizeShape(currentStroke.rawPoints);
+        const corrected = recognizeShape(currentStroke.rawPoints, currentStroke.tool);
         if (!corrected) return;
         currentStroke.points = corrected;
         shapePreviewSent = true;
