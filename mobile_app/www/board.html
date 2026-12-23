@@ -1230,6 +1230,44 @@
         }
       }
       if (!closed) {
+        // Recognize a deliberate two-arm angle without snapping ordinary handwriting.
+        if (points.length >= 7 && pathLength / Math.max(direct,1) > 1.22 && direct > 24) {
+          const poly = simplifyPolygon(points, Math.max(3.5, Math.min(dx,dy)*0.035));
+          if (poly.length === 3) {
+            const a={x:poly[0].x-poly[1].x,y:poly[0].y-poly[1].y};
+            const b={x:poly[2].x-poly[1].x,y:poly[2].y-poly[1].y};
+            const cosine=(a.x*b.x+a.y*b.y)/(Math.hypot(a.x,a.y)*Math.hypot(b.x,b.y)||1);
+            const angle=Math.acos(Math.max(-1,Math.min(1,cosine)));
+            if (angle > 0.38 && angle < 2.72 &&
+                Math.min(Math.hypot(a.x,a.y),Math.hypot(b.x,b.y)) > 22) return poly;
+          }
+        }
+        // Fit a circular arc through the stroke; reject near-straight or noisy paths.
+        if (points.length >= 10 && pathLength / Math.max(direct,1) > 1.12 && direct > 35) {
+          const p0=points[0], pm=points[Math.floor(points.length/2)], p1=points[points.length-1];
+          const d=2*(p0.x*(pm.y-p1.y)+pm.x*(p1.y-p0.y)+p1.x*(p0.y-pm.y));
+          if (Math.abs(d)>1e-5) {
+            const q0=p0.x*p0.x+p0.y*p0.y, qm=pm.x*pm.x+pm.y*pm.y, q1=p1.x*p1.x+p1.y*p1.y;
+            const cx=(q0*(pm.y-p1.y)+qm*(p1.y-p0.y)+q1*(p0.y-pm.y))/d;
+            const cy=(q0*(p1.x-pm.x)+qm*(p0.x-p1.x)+q1*(pm.x-p0.x))/d;
+            const radius=dist({x:cx,y:cy},p0);
+            const radial=points.map(p=>Math.abs(dist({x:cx,y:cy},p)-radius));
+            const error=Math.sqrt(radial.reduce((s,v)=>s+v*v,0)/radial.length);
+            if (radius>18 && radius<Math.max(dx,dy)*3 && error<Math.max(3.5,radius*0.035)) {
+              let start=Math.atan2(p0.y-cy,p0.x-cx), end=Math.atan2(p1.y-cy,p1.x-cx);
+              let midAngle=Math.atan2(pm.y-cy,pm.x-cx);
+              const norm=a=>((a%(Math.PI*2))+Math.PI*2)%(Math.PI*2);
+              let sweep=norm(end-start), midSweep=norm(midAngle-start);
+              if (midSweep>sweep) sweep-=Math.PI*2;
+              if (Math.abs(sweep)>0.18 && Math.abs(sweep)<Math.PI*1.85) {
+                return Array.from({length:Math.max(20,Math.ceil(Math.abs(sweep)*24))},(_,i)=>{
+                  const a=start+sweep*i/Math.max(19,Math.ceil(Math.abs(sweep)*24)-1);
+                  return {x:cx+radius*Math.cos(a),y:cy+radius*Math.sin(a)};
+                });
+              }
+            }
+          }
+        }
         return recognizeOpenMathCurve(points,{minX,maxX,minY,maxY},pathLength,direct);
       }
       if (dx < 18 || dy < 18) return null;
