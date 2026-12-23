@@ -548,6 +548,7 @@
             Number.isFinite(msg.viewport.scale) && msg.viewport.scale > 0 &&
             Number.isFinite(msg.viewport.centerX) && Number.isFinite(msg.viewport.centerY)) {
           sharedViewport = { scale: msg.viewport.scale, centerX: msg.viewport.centerX, centerY: msg.viewport.centerY };
+          clampLaptopScroll();
         }
         pages = Array.isArray(msg.pages) && msg.pages.length ? msg.pages : [[]];
         redoStacks = pages.map(() => []);
@@ -559,6 +560,7 @@
         if (Number.isFinite(v.scale) && v.scale > 0 &&
             Number.isFinite(v.centerX) && Number.isFinite(v.centerY)) {
           sharedViewport = { scale: v.scale, centerX: v.centerX, centerY: v.centerY };
+          clampLaptopScroll();
         }
       } else if (msg.type === 'sync') {
         setStrokes(Array.isArray(msg.strokes) ? msg.strokes : []);
@@ -719,11 +721,22 @@
 
     let viewScrollY = 0;
     let sharedViewport = null;
+    function getLaptopScale() {
+      const requested = sharedViewport && Number.isFinite(sharedViewport.scale) ? sharedViewport.scale : 1;
+      return Math.min(7, Math.max(0.25, requested));
+    }
+    function clampLaptopScroll() {
+      const contentHeight = WORLD_H * getLaptopScale();
+      const maxScroll = Math.max(0, contentHeight - viewH);
+      viewScrollY = Math.max(0, Math.min(maxScroll, viewScrollY));
+      return maxScroll;
+    }
     function getLaptopTransform() {
       // Mirror the writer's world-space center and scale so grid cells and ink
       // have the same screen size on the presentation display.
       if (sharedViewport && Number.isFinite(sharedViewport.scale) && sharedViewport.scale > 0) {
-        const scale = Math.min(7, Math.max(0.1, sharedViewport.scale));
+        const scale = getLaptopScale();
+        clampLaptopScroll();
         return {
           scale,
           x: viewW / 2 - sharedViewport.centerX * scale,
@@ -774,6 +787,7 @@
       canvas.height = Math.round(viewH * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (!initializedCam) fitMobileToScreen();
+      if (role === 'view') clampLaptopScroll();
       if (role === 'draw') sendViewport();
       scheduleRender();
     }
@@ -1598,7 +1612,7 @@
       if (role === 'view') {
         e.preventDefault();
         if (e.ctrlKey || e.metaKey) return;
-        const maxScroll = Math.max(0, (WORLD_H * (sharedViewport && sharedViewport.scale || 1)) - viewH);
+        const maxScroll = clampLaptopScroll();
         viewScrollY = Math.max(0, Math.min(maxScroll, viewScrollY + e.deltaY));
         scheduleRender();
         return;
