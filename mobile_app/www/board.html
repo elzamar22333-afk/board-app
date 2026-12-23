@@ -359,7 +359,7 @@
     let rafRenderQueued = false;
     let laserRafId = 0;
 
-    const strokeId = 'dev-' + Math.random().toString(36).slice(2, 9);
+    let strokeId = null;
     const activePointers = new Map();
     let pinchStart = null;
 
@@ -1427,6 +1427,7 @@
       if (activePointers.size > 2) return;
 
       const startPt = screenToWorld(cp.x, cp.y);
+      strokeId = 'stroke-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
       clearTimeout(shapeIdleTimer);
       shapePreviewSent = false;
       currentStroke = {
@@ -1582,6 +1583,18 @@
       if (!currentStroke) return;
 
       currentStroke.points = shapePreviewSent ? currentStroke.points : simplifyPoints(currentStroke.points, 1.5);
+
+      // Flush the unsent tail before the authoritative final stroke message.
+      if (pendingDeltaPoints.length > 0) {
+        sendSync({
+          type: 'stroke_delta',
+          strokeId,
+          tool: currentStroke.tool,
+          width: currentStroke.width,
+          points: pendingDeltaPoints
+        });
+        pendingDeltaPoints = [];
+      }
 
       if (currentStroke.tool === 'laser') {
         laserStrokes.push({ ...currentStroke, rawPoints: undefined, createdAt: performance.now() });
