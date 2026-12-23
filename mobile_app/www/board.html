@@ -487,6 +487,11 @@
     function handleMessage(msg) {
       if (!msg || !msg.type) return;
       if (msg.type === 'init' || msg.type === 'sync_pages') {
+        if (role === 'view' && msg.viewport &&
+            Number.isFinite(msg.viewport.scale) && msg.viewport.scale > 0 &&
+            Number.isFinite(msg.viewport.centerX) && Number.isFinite(msg.viewport.centerY)) {
+          sharedViewport = { scale: msg.viewport.scale, centerX: msg.viewport.centerX, centerY: msg.viewport.centerY };
+        }
         pages = Array.isArray(msg.pages) && msg.pages.length ? msg.pages : [[]];
         redoStacks = pages.map(() => []);
         currentPageIndex = Math.min(Math.max(0, msg.pageIndex || 0), pages.length - 1);
