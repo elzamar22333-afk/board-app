@@ -543,6 +543,17 @@
 
     function handleMessage(msg) {
       if (!msg || !msg.type) return;
+      if (msg.type === 'state_revision') {
+        if (Number.isSafeInteger(msg.revision)) lastKnownServerRevision = msg.revision;
+        return;
+      }
+      if (msg.type === 'sync_conflict') {
+        // Keep the phone's in-memory drawing untouched. Never auto-overwrite either side.
+        reconnectSyncPending = false;
+        connBadge.textContent = 'تعارض في المزامنة: رسومات الهاتف محفوظة؛ لم يتم استبدالها. احفظ نسخة قبل المتابعة';
+        connBadge.style.background = 'rgba(217,119,6,0.92)';
+        return;
+      }
       if (msg.type === 'init' || msg.type === 'sync_pages') {
         if (role === 'view' && msg.viewport &&
             Number.isFinite(msg.viewport.scale) && msg.viewport.scale > 0 &&
@@ -555,9 +566,10 @@
         // server snapshot that cannot include strokes made while Wi-Fi was down.
         if (role === 'draw' && msg.type === 'init' && reconnectSyncPending) {
           reconnectSyncPending = false;
-          sendSync({ type: 'sync_pages', pages, pageIndex: currentPageIndex });
+          sendSync({ type: 'sync_pages', pages, pageIndex: currentPageIndex, baseRevision: lastKnownServerRevision });
           sendViewport();
         } else {
+          if (Number.isSafeInteger(msg.revision)) lastKnownServerRevision = msg.revision;
           pages = Array.isArray(msg.pages) && msg.pages.length ? msg.pages : [[]];
           redoStacks = pages.map(() => []);
           currentPageIndex = Math.min(Math.max(0, msg.pageIndex || 0), pages.length - 1);
@@ -605,6 +617,7 @@
     let manualDisconnect = false;
     let hasEstablishedWSConnection = false;
     let reconnectSyncPending = false;
+    let lastKnownServerRevision = null;
 
     function normalizeWebSocketAddress(value) {
       let address = String(value || '').trim();
