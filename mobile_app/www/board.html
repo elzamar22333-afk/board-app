@@ -1085,6 +1085,7 @@
     function recognizeShape(raw) {
       if (!raw || raw.length < 8) return null;
       const points = simplifyPoints(raw, 2.5);
+      if (points.length < 3) return null;
       const first = points[0], last = points[points.length - 1];
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, pathLength = 0;
       for (let i = 0; i < points.length; i++) {
@@ -1095,38 +1096,67 @@
       }
       const dx = maxX - minX, dy = maxY - minY;
       const direct = dist(first, last);
-      const closed = direct < Math.max(18, pathLength * 0.22);
-      if (!closed && direct > 18) {
-        const angle = Math.atan2(last.y - first.y, last.x - first.x);
-        const deviation = Math.min(Math.abs(angle), Math.abs(Math.PI - Math.abs(angle)));
-        const verticalDeviation = Math.abs(Math.PI / 2 - Math.abs(angle));
-        if (deviation < 0.13) return [first, { x: last.x, y: first.y }];
-        if (verticalDeviation < 0.13) return [first, { x: first.x, y: last.y }];
+      const closed = direct < Math.max(18, pathLength * 0.20);
+
+      // Conservative straight-line fitting: preserve deliberately curved handwriting.
+      if (!closed && direct > 28 && pathLength / direct < 1.045) {
+        let maxDeviation = 0;
+        for (const p of points) {
+          const deviation = Math.abs((last.y-first.y)*p.x-(last.x-first.x)*p.y+last.x*first.y-last.y*first.x)/(direct||1);
+          maxDeviation = Math.max(maxDeviation, deviation);
+        }
+        if (maxDeviation < Math.max(5, direct * 0.025)) return [first, last];
+        // Recognize a simple hand-drawn arrow made as one continuous stroke.
+        const poly = simplifyPolygon(points, Math.max(5, direct * 0.018));
+        if (poly.length >= 3 && poly.length <= 5) {
+          const tip = poly[poly.length - 2];
+          const endPoint = poly[poly.length - 1];
+          if (dist(tip, endPoint) > 8 && dist(poly[poly.length - 3], tip) > 8) return poly;
+        }
       }
       if (!closed || dx < 18 || dy < 18) return null;
-      const cx = points.reduce((v,p)=>v+p.x,0)/points.length;
-      const cy = points.reduce((v,p)=>v+p.y,0)/points.length;
-      const radii = points.map(p=>Math.hypot(p.x-cx,p.y-cy));
-      const radius = radii.reduce((v,r)=>v+r,0)/radii.length;
-      const variance = Math.sqrt(radii.reduce((v,r)=>v+(r-radius)*(r-radius),0)/radii.length) / (radius || 1);
-      if (variance < 0.17 && Math.abs(dx-dy)/Math.max(dx,dy) < 0.28) {
-        return Array.from({length:65},(_,i)=>({x:cx+radius*Math.cos(i*Math.PI*2/64),y:cy+radius*Math.sin(i*Math.PI*2/64)}));
+
+      const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+      const rx = dx / 2, ry = dy / 2;
+      const ellipseErrors = points.map(p => Math.abs((Math.pow((p.x-cx)/(rx||1),2)+Math.pow((p.y-cy)/(ry||1),2))-1));
+      const ellipseError = Math.sqrt(ellipseErrors.reduce((sum,v)=>sum+v*v,0)/ellipseErrors.length);
+      if (ellipseError < 0.20) {
+        const circleLike = Math.abs(dx-dy)/Math.max(dx,dy) < 0.12;
+        const outRx = circleLike ? (rx+ry)/2 : rx;
+        const outRy = circleLike ? outRx : ry;
+        return Array.from({length:65},(_,i)=>({x:cx+outRx*Math.cos(i*Math.PI*2/64),y:cy+outRy*Math.sin(i*Math.PI*2/64)}));
       }
+
       let farthestIndex = 1, farthestDistance = 0;
       for (let i = 1; i < points.length; i++) {
         const d = dist(first, points[i]);
         if (d > farthestDistance) { farthestDistance = d; farthestIndex = i; }
       }
-      const epsilon = Math.max(5, Math.min(dx,dy)*0.08);
+      const epsilon = Math.max(4, Math.min(dx,dy)*0.055);
       const arcOne = simplifyPolygon(points.slice(0, farthestIndex + 1), epsilon);
       const arcTwoRaw = points.slice(farthestIndex).concat([points[0]]);
       const arcTwo = simplifyPolygon(arcTwoRaw, epsilon);
-      const corners = arcOne.slice(0, -1).concat(arcTwo.slice(0, -1));
-      if (corners.length === 3 || (corners.length === 4 && dist(corners[0],corners[3]) < 24)) {
-        const vertices = corners.length === 4 ? corners.slice(0,3) : corners;
-        return vertices.concat([vertices[0]]);
+      let corners = arcOne.slice(0, -1).concat(arcTwo.slice(0, -1));
+      if (corners.length < 3 || corners.length > 8) return null;
+      // Remove nearly duplicate vertices created where the two simplified arcs meet.
+      corners = corners.filter((p,i)=>i===0 || dist(p,corners[i-1])>7);
+      if (corners.length > 1 && dist(corners[0],corners[corners.length-1])<10) corners.pop();
+      if (corners.length < 3 || corners.length > 8) return null;
+
+      if (corners.length === 4) {
+        const angles = corners.map((p,i)=>{
+          const prev=corners[(i+corners.length-1)%corners.length], next=corners[(i+1)%corners.length];
+          const a={x:prev.x-p.x,y:prev.y-p.y}, b={x:next.x-p.x,y:next.y-p.y};
+          return Math.abs((a.x*b.x+a.y*b.y)/(Math.hypot(a.x,a.y)*Math.hypot(b.x,b.y)||1));
+        });
+        if (angles.every(v=>v<0.22)) {
+          const left=Math.min(...corners.map(p=>p.x)), right=Math.max(...corners.map(p=>p.x));
+          const top=Math.min(...corners.map(p=>p.y)), bottom=Math.max(...corners.map(p=>p.y));
+          const snapped=[{x:left,y:top},{x:right,y:top},{x:right,y:bottom},{x:left,y:bottom}];
+          return snapped.concat([snapped[0]]);
+        }
       }
-      return null;
+      return corners.concat([corners[0]]);
     }
 
     canvas.addEventListener('pointerdown', (e) => {
